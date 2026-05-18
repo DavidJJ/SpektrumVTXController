@@ -1,0 +1,52 @@
+#include "Display.h"
+#include <U8g2lib.h>
+#include <Wire.h>
+#include "pins.h"
+#include <stdio.h>
+
+static U8G2_SSD1306_72X40_ER_F_HW_I2C u8g2(U8G2_R2, U8X8_PIN_NONE,
+                                             PIN_OLED_SCL, PIN_OLED_SDA);
+
+void Display::begin() {
+    u8g2.begin();
+    u8g2.setContrast(255);
+    u8g2.setBusClock(400000);
+}
+
+void Display::showStatus(uint8_t srxlBand, uint8_t srxlChannel,
+                          uint16_t freqMhz, uint8_t powerLevel,
+                          bool vtxLinked, bool srxlActive) {
+    char line1[24], line2[24], line3[24];
+    snprintf(line1, sizeof(line1), "%s%d  %4uMHz",
+             bandName(srxlBand), srxlChannel + 1, freqMhz);
+    snprintf(line2, sizeof(line2), "Pwr:%d  %s",
+             powerLevel, vtxLinked ? "VTX:OK" : "VTX:--");
+    snprintf(line3, sizeof(line3), "SRXL:%s",
+             srxlActive ? "OK" : "--");
+
+    u8g2.clearBuffer();
+    u8g2.setFont(u8g2_font_5x7_tr);
+    u8g2.drawStr(0, 8, line1);
+    u8g2.drawStr(0, 20, line2);
+    u8g2.drawStr(0, 32, line3);
+    u8g2.sendBuffer();
+}
+
+void Display::showMessage(const char* line1, const char* line2) {
+    u8g2.clearBuffer();
+    u8g2.setFont(u8g2_font_5x7_tr);
+    u8g2.drawStr(0, 12, line1);
+    if (line2) u8g2.drawStr(0, 26, line2);
+    u8g2.sendBuffer();
+}
+
+const char* Display::bandName(uint8_t srxlBand) {
+    switch (srxlBand) {
+        case 0: return "FS";
+        case 1: return "R ";
+        case 2: return "E ";
+        case 3: return "B ";
+        case 4: return "A ";
+        default: return "? ";
+    }
+}

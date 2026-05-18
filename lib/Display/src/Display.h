@@ -1,0 +1,15 @@
+#pragma once
+#include <stdint.h>
+#include <stdbool.h>
+
+class Display {
+public:
+    void begin();
+    void showStatus(uint8_t srxlBand, uint8_t srxlChannel,
+                    uint16_t freqMhz, uint8_t powerLevel,
+                    bool vtxLinked, bool srxlActive);
+    void showMessage(const char* line1, const char* line2 = nullptr);
+
+private:
+    static const char* bandName(uint8_t srxlBand);
+};
