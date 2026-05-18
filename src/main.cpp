@@ -77,15 +77,19 @@ void loop() {
         // Validate indices before table lookup
         uint8_t b = pkt.band    < VTX_NUM_BANDS    ? pkt.band    : 0;
         uint8_t c = pkt.channel < VTX_NUM_CHANNELS ? pkt.channel : 0;
+        if (b != pkt.band || c != pkt.channel) {
+            Serial.printf("[SRXL2] OOB packet: band=%u ch=%u — clamped to [%u][%u]\n",
+                          pkt.band, pkt.channel, b, c);
+        }
         uint16_t freq = config.freqTable[b][c];
         state.activeFreqMhz = freq;
 
         bool linked = smartaudio.setFrequency(freq);
         if (linked) {
             smartaudio.setPower(pkt.power);
+            state.vtxLinked   = true;
+            state.vtxLastRxMs = millis();
         }
-        state.vtxLinked   = linked;
-        state.vtxLastRxMs = linked ? millis() : state.vtxLastRxMs;
     }
 
     uint32_t now = millis();
