@@ -86,6 +86,7 @@ void loop() {
 
         bool linked = smartaudio.setFrequency(freq);
         if (linked) {
+            delay(50); // VTX needs time to apply frequency before accepting next command
             smartaudio.setPower(pkt.power);
             state.vtxLinked   = true;
             state.vtxLastRxMs = millis();
