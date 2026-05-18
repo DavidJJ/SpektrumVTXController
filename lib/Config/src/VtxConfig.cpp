@@ -43,10 +43,14 @@ bool VtxConfig::fromJson(const JsonDocument& doc) {
         strncpy(wifiSsid, doc["wifiSsid"], sizeof(wifiSsid) - 1);
     if (doc["wifiPass"].is<const char*>())
         strncpy(wifiPass, doc["wifiPass"], sizeof(wifiPass) - 1);
-    if (doc["band"].is<uint8_t>())
-        band = doc["band"];
-    if (doc["channel"].is<uint8_t>())
-        channel = doc["channel"];
+    if (doc["band"].is<uint8_t>()) {
+        uint8_t v = doc["band"];
+        if (v < VTX_NUM_BANDS) band = v;
+    }
+    if (doc["channel"].is<uint8_t>()) {
+        uint8_t v = doc["channel"];
+        if (v < VTX_NUM_CHANNELS) channel = v;
+    }
     if (doc["powerLevel"].is<uint8_t>())
         powerLevel = doc["powerLevel"];
     if (doc["protocol"].is<const char*>())

@@ -1,5 +1,5 @@
 #pragma once
-#include "VtxConfig.h"
+#include <VtxConfig.h>
 
 class ConfigStore {
 public:
