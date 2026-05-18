@@ -53,11 +53,26 @@ void test_valid_frame_parsed() {
     TEST_ASSERT_TRUE(ok);
     TEST_ASSERT_EQUAL_UINT8(1, pkt.band);
     TEST_ASSERT_EQUAL_UINT8(3, pkt.channel);
+    TEST_ASSERT_EQUAL_UINT8(0, pkt.pit);
     TEST_ASSERT_EQUAL_UINT8(4, pkt.power);
 }
 
 void test_bad_crc_rejected() {
     uint8_t frame[] = { 0xA6, 0xE0, 0x07, 0x00, 0x00, 0xFF, 0xFF };
+    VtxPacket pkt;
+    bool ok = Srxl2::parseFrame(frame, sizeof(frame), &pkt);
+    TEST_ASSERT_FALSE(ok);
+}
+
+void test_wrong_sync_rejected() {
+    uint8_t frame[] = { 0x00, 0xE0, 0x07, 0x00, 0x00, 0x00, 0x00 };
+    VtxPacket pkt;
+    bool ok = Srxl2::parseFrame(frame, sizeof(frame), &pkt);
+    TEST_ASSERT_FALSE(ok);
+}
+
+void test_wrong_type_rejected() {
+    uint8_t frame[] = { 0xA6, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00 };
     VtxPacket pkt;
     bool ok = Srxl2::parseFrame(frame, sizeof(frame), &pkt);
     TEST_ASSERT_FALSE(ok);
@@ -70,5 +85,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_find_vtx_present);
     RUN_TEST(test_valid_frame_parsed);
     RUN_TEST(test_bad_crc_rejected);
+    RUN_TEST(test_wrong_sync_rejected);
+    RUN_TEST(test_wrong_type_rejected);
     return UNITY_END();
 }

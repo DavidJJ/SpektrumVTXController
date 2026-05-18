@@ -4,6 +4,7 @@
 #ifndef UNIT_TEST
 #include <Arduino.h>
 #include "pins.h"
+// UART0 is free on ESP32-C3: Serial uses the USB CDC peripheral (not UART0)
 static HardwareSerial srxlSerial(0);
 #endif
 
@@ -34,6 +35,7 @@ bool Srxl2::findVtxInPayload(const uint8_t* payload, size_t len, VtxPacket* out)
 
 bool Srxl2::parseFrame(const uint8_t* frame, size_t len, VtxPacket* out) {
     if (len < 5) return false;
+    if (len > 255) return false;
     if (frame[0] != SRXL2_SYNC)         return false;
     if (frame[1] != SRXL2_TYPE_CHANNEL) return false;
     if (frame[2] != len)                 return false;
@@ -56,8 +58,14 @@ bool Srxl2::poll(VtxPacket* out) {
     while (srxlSerial.available()) {
         uint8_t b = srxlSerial.read();
         if (_bufLen == 0 && b != SRXL2_SYNC) continue;
-        if (_bufLen < SRXL2_MAX_FRAME) _buf[_bufLen++] = b;
-        if (_bufLen >= 3 && _bufLen == _buf[2]) {
+        if (_bufLen < SRXL2_MAX_FRAME) {
+            _buf[_bufLen++] = b;
+        } else {
+            _bufLen = 0; // overflow: discard and resync
+        }
+        if (_bufLen == 3 && _buf[2] < 5) {
+            _bufLen = 0; // invalid length: resync
+        } else if (_bufLen >= 3 && _bufLen == _buf[2]) {
             bool ok = processBuffer(out);
             _bufLen = 0;
             if (ok) return true;
