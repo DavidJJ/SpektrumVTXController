@@ -45,6 +45,28 @@ void test_build_set_power_payload() {
     TEST_ASSERT_EQUAL_UINT8(4,   frame[4]);
 }
 
+void test_build_set_freq_crc_byte() {
+    uint8_t frame[8];
+    SmartAudio::buildSetFreqFrame(frame, sizeof(frame), 5658);
+    // CRC8-DVB-S2 over {0x09, 0x02, hi, lo} where 5658 = 0x161A
+    uint8_t expected = SmartAudio::crc8dvb(&frame[2], 4);
+    TEST_ASSERT_EQUAL_HEX8(expected, frame[6]);
+}
+
+void test_build_set_power_crc_byte() {
+    uint8_t frame[8];
+    SmartAudio::buildSetPowerFrame(frame, sizeof(frame), 3);
+    uint8_t expected = SmartAudio::crc8dvb(&frame[2], 3);
+    TEST_ASSERT_EQUAL_HEX8(expected, frame[5]);
+}
+
+void test_build_set_power_header() {
+    uint8_t frame[8];
+    SmartAudio::buildSetPowerFrame(frame, sizeof(frame), 3);
+    TEST_ASSERT_EQUAL_HEX8(0xAA, frame[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x55, frame[1]);
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_crc8_dvb_self_consistent);
@@ -53,5 +75,8 @@ int main(int argc, char **argv) {
     RUN_TEST(test_build_set_freq_frequency_encoding);
     RUN_TEST(test_build_set_power_frame_length);
     RUN_TEST(test_build_set_power_payload);
+    RUN_TEST(test_build_set_freq_crc_byte);
+    RUN_TEST(test_build_set_power_crc_byte);
+    RUN_TEST(test_build_set_power_header);
     return UNITY_END();
 }

@@ -1,6 +1,5 @@
 #pragma once
 #include <stdint.h>
-#include <stdbool.h>
 #include <stddef.h>
 
 #define SA_CMD_SET_POWER 0x05

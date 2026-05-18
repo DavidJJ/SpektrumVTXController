@@ -1,5 +1,4 @@
 #include "SmartAudio.h"
-#include <string.h>
 
 #ifndef UNIT_TEST
 #include <Arduino.h>
@@ -60,6 +59,8 @@ bool SmartAudio::sendAndWaitResponse(const uint8_t* frame, size_t len) {
             saSerial.read();
             discarded++;
         }
+        // At 4800 baud a 7-byte frame takes ~15ms; 50ms is a generous safety
+        // budget for the loopback echo to arrive after flush().
         if (millis() - start > 50) break;
     }
 
@@ -67,18 +68,21 @@ bool SmartAudio::sendAndWaitResponse(const uint8_t* frame, size_t len) {
     while (!saSerial.available()) {
         if (millis() - start > SA_RESPONSE_TIMEOUT_MS) return false;
     }
+    // VTX response bytes remain in FIFO; pre-flush at next call start handles them
     return true;
 }
 
 bool SmartAudio::setFrequency(uint16_t freqMhz) {
     uint8_t frame[8];
     size_t len = buildSetFreqFrame(frame, sizeof(frame), freqMhz);
+    if (len == 0) return false;
     return sendAndWaitResponse(frame, len);
 }
 
 bool SmartAudio::setPower(uint8_t powerIndex) {
     uint8_t frame[8];
     size_t len = buildSetPowerFrame(frame, sizeof(frame), powerIndex);
+    if (len == 0) return false;
     return sendAndWaitResponse(frame, len);
 }
 #endif
