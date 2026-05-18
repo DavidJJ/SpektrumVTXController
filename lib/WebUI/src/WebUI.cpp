@@ -7,6 +7,10 @@ static AsyncWebServer server(80);
 static bool _restartPending = false;
 
 void WebUI::begin(VtxConfig* cfg, ConfigStore* store) {
+    static bool started = false;
+    if (started) return;
+    started = true;
+
     server.serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
 
     server.on("/api/config", HTTP_GET, [cfg](AsyncWebServerRequest* req) {
@@ -22,6 +26,10 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store) {
         nullptr,
         [cfg, store](AsyncWebServerRequest* req, uint8_t* data,
                      size_t len, size_t index, size_t total) {
+            if (index + len < total) {
+                req->send(400, "application/json", "{\"error\":\"chunked body unsupported\"}");
+                return;
+            }
             JsonDocument doc;
             DeserializationError err = deserializeJson(doc, data, len);
             if (err) {

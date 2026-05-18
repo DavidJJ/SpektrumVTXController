@@ -7,9 +7,9 @@ static char _ip[20] = "0.0.0.0";
 bool WiFiMgr::begin(const char* ssid, const char* pass, uint32_t timeoutMs) {
     if (ssid && ssid[0] != '\0') {
         WiFi.mode(WIFI_STA);
-        WiFi.begin(ssid, pass);
         // Reduce TX power — required for stable connections on this board
         WiFi.setTxPower(WIFI_POWER_13dBm);
+        WiFi.begin(ssid, pass);
 
         uint32_t start = millis();
         while (WiFi.status() != WL_CONNECTED) {
