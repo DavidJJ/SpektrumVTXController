@@ -14,6 +14,8 @@ static const char* bandName(uint8_t srxlBand) {
     }
 }
 
+// formatStatusLine is a simplified single-line helper for testing band/channel/freq
+// formatting logic. It does not match the multi-line layout of Display::showStatus().
 static void formatStatusLine(char* buf, size_t len,
                               const char* band, uint8_t ch,
                               uint16_t freqMhz, uint8_t pwr) {

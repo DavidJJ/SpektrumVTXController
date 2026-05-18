@@ -19,7 +19,7 @@ void Display::showStatus(uint8_t srxlBand, uint8_t srxlChannel,
     char line1[24], line2[24], line3[24];
     snprintf(line1, sizeof(line1), "%s%d  %4uMHz",
              bandName(srxlBand), srxlChannel + 1, freqMhz);
-    snprintf(line2, sizeof(line2), "Pwr:%d  %s",
+    snprintf(line2, sizeof(line2), "P:%d %s",
              powerLevel, vtxLinked ? "VTX:OK" : "VTX:--");
     snprintf(line3, sizeof(line3), "SRXL:%s",
              srxlActive ? "OK" : "--");
