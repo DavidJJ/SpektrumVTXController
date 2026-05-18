@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>VTX Controller</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>Spektrum VTX Controller</h1>
+
+  <h2>Active Channel</h2>
+  <label>Band (0=Fatshark 1=Race 2=E 3=B 4=A)
+    <input type="number" id="band" min="0" max="4">
+  </label>
+  <label>Channel (0–7)
+    <input type="number" id="channel" min="0" max="7">
+  </label>
+  <label>Power Level (0=Off 1=1-14mW 2=15-25mW 3=26-99mW 4=100-299mW 5=300-600mW 6=601mW+)
+    <input type="number" id="powerLevel" min="0" max="6">
+  </label>
+
+  <h2>Wi-Fi Credentials</h2>
+  <label>SSID <input type="text" id="wifiSsid"></label>
+  <label>Password <input type="password" id="wifiPass"></label>
+
+  <h2>Frequency Table (MHz)</h2>
+  <p style="font-size:0.8rem;color:#888">Rows = bands (0–4), Columns = channels (1–8)</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Band</th><th>Ch1</th><th>Ch2</th><th>Ch3</th><th>Ch4</th>
+        <th>Ch5</th><th>Ch6</th><th>Ch7</th><th>Ch8</th>
+      </tr>
+    </thead>
+    <tbody id="freqTable"></tbody>
+  </table>
+
+  <button onclick="saveConfig()">Save &amp; Restart</button>
+  <div id="status"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+body { font-family: sans-serif; max-width: 700px; margin: 0 auto; padding: 1rem; background: #111; color: #eee; }
+h1 { color: #0af; }
+h2 { color: #aaa; border-bottom: 1px solid #333; padding-bottom: 0.3rem; }
+label { display: block; margin-top: 0.75rem; font-size: 0.9rem; color: #bbb; }
+input[type=text], input[type=password], input[type=number], select {
+    width: 100%; padding: 0.4rem; margin-top: 0.2rem; background: #222;
+    color: #eee; border: 1px solid #444; border-radius: 4px; box-sizing: border-box;
+}
+table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+th, td { padding: 0.3rem 0.4rem; border: 1px solid #333; font-size: 0.85rem; }
+th { background: #222; }
+td input { width: 100%; background: #1a1a1a; color: #eee; border: none; padding: 0.2rem; }
+button { margin-top: 1.5rem; padding: 0.6rem 1.5rem; background: #0af; color: #000;
+    border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+button:hover { background: #08c; }
+#status { margin-top: 1rem; padding: 0.5rem; border-radius: 4px; }
+.ok  { background: #1a3a1a; color: #4f4; }
+.err { background: #3a1a1a; color: #f44; }
