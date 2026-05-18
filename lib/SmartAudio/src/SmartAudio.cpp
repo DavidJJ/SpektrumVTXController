@@ -1,0 +1,84 @@
+#include "SmartAudio.h"
+#include <string.h>
+
+#ifndef UNIT_TEST
+#include <Arduino.h>
+#include "pins.h"
+static HardwareSerial saSerial(1);
+#endif
+
+uint8_t SmartAudio::crc8dvb(const uint8_t* data, size_t len) {
+    uint8_t crc = 0;
+    for (size_t i = 0; i < len; i++) {
+        crc ^= data[i];
+        for (int j = 0; j < 8; j++) {
+            if (crc & 0x80) crc = (crc << 1) ^ 0xD5;
+            else            crc <<= 1;
+        }
+    }
+    return crc;
+}
+
+size_t SmartAudio::buildSetFreqFrame(uint8_t* frame, size_t frameSize, uint16_t freqMhz) {
+    if (frameSize < 7) return 0;
+    frame[0] = 0xAA;
+    frame[1] = 0x55;
+    frame[2] = SA_CMD_SET_FREQ;
+    frame[3] = 0x02;
+    frame[4] = freqMhz >> 8;
+    frame[5] = freqMhz & 0xFF;
+    frame[6] = crc8dvb(&frame[2], 4);
+    return 7;
+}
+
+size_t SmartAudio::buildSetPowerFrame(uint8_t* frame, size_t frameSize, uint8_t powerIndex) {
+    if (frameSize < 6) return 0;
+    frame[0] = 0xAA;
+    frame[1] = 0x55;
+    frame[2] = SA_CMD_SET_POWER;
+    frame[3] = 0x01;
+    frame[4] = powerIndex;
+    frame[5] = crc8dvb(&frame[2], 3);
+    return 6;
+}
+
+#ifndef UNIT_TEST
+void SmartAudio::begin() {
+    saSerial.begin(4800, SERIAL_8N1, PIN_SMARTAUDIO, PIN_SMARTAUDIO);
+}
+
+bool SmartAudio::sendAndWaitResponse(const uint8_t* frame, size_t len) {
+    while (saSerial.available()) saSerial.read();
+
+    saSerial.write(frame, len);
+    saSerial.flush();
+
+    uint32_t start = millis();
+    size_t   discarded = 0;
+    while (discarded < len) {
+        if (saSerial.available()) {
+            saSerial.read();
+            discarded++;
+        }
+        if (millis() - start > 50) break;
+    }
+
+    start = millis();
+    while (!saSerial.available()) {
+        if (millis() - start > SA_RESPONSE_TIMEOUT_MS) return false;
+    }
+    return true;
+}
+
+bool SmartAudio::setFrequency(uint16_t freqMhz) {
+    uint8_t frame[8];
+    size_t len = buildSetFreqFrame(frame, sizeof(frame), freqMhz);
+    return sendAndWaitResponse(frame, len);
+}
+
+bool SmartAudio::setPower(uint8_t powerIndex) {
+    uint8_t frame[8];
+    size_t len = buildSetPowerFrame(frame, sizeof(frame), powerIndex);
+    return sendAndWaitResponse(frame, len);
+}
+#endif
