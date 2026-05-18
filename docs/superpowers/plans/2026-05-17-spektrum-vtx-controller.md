@@ -69,6 +69,7 @@ lib_deps =
 platform = native
 build_flags = -std=gnu++17
 test_framework = unity
+build_src_filter = -<*>
 lib_deps =
     bblanchon/ArduinoJson@^7.0.0
 ```
