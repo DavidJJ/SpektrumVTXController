@@ -19,7 +19,7 @@ bool ConfigStore::load(VtxConfig& cfg) {
     if (!f) return false;
 
     JsonDocument doc;
-    DeserializationError err = deserializeJson(doc, f);
+    const DeserializationError err = deserializeJson(doc, f);
     f.close();
     if (err) return false;
 

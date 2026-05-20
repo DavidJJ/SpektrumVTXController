@@ -1,0 +1,24 @@
+CompileFlags:
+  # Strip flags that clangd/clang doesn't understand from the GCC cross-compiler
+  Remove:
+    - -march=rv32imc          # clangd uses its own target triple instead
+    - -fstrict-volatile-bitfields
+    - -fno-jump-tables
+    - -fno-tree-switch-conversion
+    - -freorder-blocks
+    - -nostartfiles
+    - -Wno-error=*
+  Add:
+    - --target=riscv32        # tell clang which arch to analyse for
+    - -ferror-limit=0
+Diagnostics:
+  # Suppress noisy cross-compilation warnings that aren't real bugs
+  Suppress:
+    - drv_unknown_argument
+  ClangTidy:
+    Remove:
+      # C headers like <stdint.h> are valid in C++ and required here: the macOS
+      # native test toolchain cannot find the C++ wrappers (<cstdint> etc.) without
+      # a hardcoded SDK path, so replacing them would break the test build.
+      - modernize-deprecated-headers
+      - hicpp-deprecated-headers

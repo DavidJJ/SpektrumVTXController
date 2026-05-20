@@ -1,6 +1,5 @@
 #pragma once
 #include <stdint.h>
-#include <stdbool.h>
 #include <ArduinoJson.h>
 
 // Spektrum band indices match STRU_TELE_VTX.band values:

@@ -1,6 +1,5 @@
 #pragma once
 #include <stdint.h>
-#include <stdbool.h>
 
 class WiFiMgr {
 public:
@@ -8,6 +7,10 @@ public:
     // AP SSID: "VTXController-Setup", no password.
     // Returns true if connected as station, false if running as AP.
     bool begin(const char* ssid, const char* pass, uint32_t timeoutMs = 15000);
-    bool isStation() const;
-    const char* localIp() const;
+    bool isStation() const { return mIsStation; }
+    const char* localIp() const { return mIp; }
+
+private:
+    bool mIsStation = false;
+    char mIp[20]    = "0.0.0.0";
 };

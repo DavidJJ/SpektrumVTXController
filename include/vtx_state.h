@@ -1,6 +1,5 @@
 #pragma once
 #include <stdint.h>
-#include <stdbool.h>
 
 struct VtxState {
     uint8_t  srxlBand;      // Spektrum band index (0=Fatshark,1=Race,2=E,3=B,4=A)

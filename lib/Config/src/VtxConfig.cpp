@@ -28,11 +28,11 @@ bool VtxConfig::toJson(JsonDocument& doc) const {
     doc["powerLevel"] = powerLevel;
     doc["protocol"]   = protocol;
 
-    JsonArray bands = doc["freqTable"].to<JsonArray>();
-    for (int b = 0; b < VTX_NUM_BANDS; b++) {
+    const JsonArray bands = doc["freqTable"].to<JsonArray>();
+    for (const auto& band_row : freqTable) {
         JsonArray chs = bands.add<JsonArray>();
-        for (int c = 0; c < VTX_NUM_CHANNELS; c++) {
-            chs.add(freqTable[b][c]);
+        for (const uint16_t freq : band_row) {
+            static_cast<void>(chs.add(freq));
         }
     }
     return true;
@@ -44,27 +44,27 @@ bool VtxConfig::fromJson(const JsonDocument& doc) {
     if (doc["wifiPass"].is<const char*>())
         strncpy(wifiPass, doc["wifiPass"], sizeof(wifiPass) - 1);
     if (doc["band"].is<uint8_t>()) {
-        uint8_t v = doc["band"];
+        const uint8_t v = doc["band"];
         if (v < VTX_NUM_BANDS) band = v;
     }
     if (doc["channel"].is<uint8_t>()) {
-        uint8_t v = doc["channel"];
+        const uint8_t v = doc["channel"];
         if (v < VTX_NUM_CHANNELS) channel = v;
     }
     if (doc["powerLevel"].is<uint8_t>()) {
-        uint8_t v = doc["powerLevel"];
+        const uint8_t v = doc["powerLevel"];
         if (v <= 6) powerLevel = v;
     }
     if (doc["protocol"].is<const char*>())
         strncpy(protocol, doc["protocol"], sizeof(protocol) - 1);
 
     if (doc["freqTable"].is<JsonArrayConst>()) {
-        JsonArrayConst bands = doc["freqTable"].as<JsonArrayConst>();
+        const JsonArrayConst bands = doc["freqTable"].as<JsonArrayConst>();
         int b = 0;
         for (JsonArrayConst chs : bands) {
             if (b >= VTX_NUM_BANDS) break;
             int c = 0;
-            for (uint16_t freq : chs) {
+            for (const uint16_t freq : chs) {
                 if (c >= VTX_NUM_CHANNELS) break;
                 freqTable[b][c] = freq;
                 c++;

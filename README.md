@@ -1,0 +1,125 @@
+# SpektrumVTXController
+
+Translates Spektrum SRXL2 VTX control signals into SmartAudio commands, letting you control an analog FPV video transmitter directly from a Spektrum radio without proprietary hardware.
+
+Channel, band, power level, and link status are shown on the onboard OLED. A Wi-Fi web UI lets you configure the frequency table, Wi-Fi credentials, and active channel/power.
+
+## Hardware
+
+**MCU board:** ESP32-C3 supermini with 0.42" SSD1306 OLED — [AliExpress listing](https://www.aliexpress.us/item/3256807743067544.html)
+**Additional parts:**
+- ~100Ω resistor on the SmartAudio TX line (prevents bus contention on the half-duplex wire)
+- Short jumper wire to connect GPIO3 TX and RX pads together through the resistor
+
+### Pin Assignments
+
+| GPIO | Function |
+|------|----------|
+| 3 | SmartAudio TX/RX (half-duplex, 4800 baud) |
+| 4 | SRXL2 RX from Spektrum receiver (115200 baud) |
+| 5 | OLED SDA |
+| 6 | OLED SCL |
+| 8 | Blue LED (active low, built-in) |
+| 9 | Boot button (active low, built-in) |
+
+### Wiring
+
+```
+Spektrum receiver  ─── Signal ──► GPIO4  (SRXL2 in)
+
+GPIO3 ──┬──[100Ω]──► VTX SmartAudio pad
+        └──────────── VTX SmartAudio pad  (same pad, looped back for RX)
+```
+
+Power the board and receiver from a common ground. The VTX can be powered separately.
+
+## Build & Flash
+
+### Prerequisites
+
+- [PlatformIO CLI](https://docs.platformio.org/en/latest/core/installation/index.html) — `pip install platformio`
+- USB cable connected to the board
+
+### Build
+
+```bash
+platformio run
+```
+
+### Flash firmware
+
+```bash
+platformio run --target upload
+```
+
+If the upload fails, hold the **boot button (GPIO9)** while plugging in USB to force bootloader mode, then release once the upload starts.
+
+### Flash the web UI files
+
+The config web page is stored in LittleFS and must be uploaded separately:
+
+```bash
+platformio run --target uploadfs
+```
+
+Do this once after first flash, and again any time files in `data/` change.
+
+### Monitor serial output
+
+```bash
+platformio device monitor
+```
+
+The board prints its IP address on boot. The OLED also shows it for ~1.5 seconds.
+
+### Run unit tests (host, no hardware needed)
+
+```bash
+platformio test --environment native
+```
+
+## First-Time Setup
+
+1. On first boot with no saved Wi-Fi credentials, the board starts a hotspot named **VTXController-Setup**.
+2. Connect to that network from a phone or laptop.
+3. Open `http://192.168.4.1` in a browser.
+4. Enter your Wi-Fi SSID and password, set your frequency table if needed, and click **Save & Restart**.
+5. The board reboots and connects to your network. The IP address is shown on the OLED and serial monitor.
+
+## Web UI
+
+Open `http://<device-ip>/` in a browser.
+
+- **Active Channel** — set band (0–4), channel (0–7), and power level (0–6) manually
+- **Wi-Fi Credentials** — update SSID and password
+- **Frequency Table** — edit the full 5×8 MHz table; rows are bands (Fatshark / Race / E / B / A), columns are channels 1–8
+
+Clicking **Save & Restart** writes the config to flash and reboots the device.
+
+## Band & Power Indices
+
+Bands follow the Spektrum SRXL2 VTX packet convention:
+
+| Index | Band |
+|-------|------|
+| 0 | Fatshark |
+| 1 | Raceband |
+| 2 | E |
+| 3 | B |
+| 4 | A |
+
+Power levels follow the Spektrum power index:
+
+| Index | Range |
+|-------|-------|
+| 0 | Off |
+| 1 | 1–14 mW |
+| 2 | 15–25 mW |
+| 3 | 26–99 mW |
+| 4 | 100–299 mW |
+| 5 | 300–600 mW |
+| 6 | 601 mW+ |
+
+## License
+
+AGPL-3.0 — see [LICENSE](LICENSE).

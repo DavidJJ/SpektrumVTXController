@@ -74,14 +74,14 @@ bool SmartAudio::sendAndWaitResponse(const uint8_t* frame, size_t len) {
 
 bool SmartAudio::setFrequency(uint16_t freqMhz) {
     uint8_t frame[8];
-    size_t len = buildSetFreqFrame(frame, sizeof(frame), freqMhz);
+    const size_t len = SmartAudio::buildSetFreqFrame(frame, sizeof(frame), freqMhz);
     if (len == 0) return false;
     return sendAndWaitResponse(frame, len);
 }
 
 bool SmartAudio::setPower(uint8_t powerIndex) {
     uint8_t frame[8];
-    size_t len = buildSetPowerFrame(frame, sizeof(frame), powerIndex);
+    const size_t len = SmartAudio::buildSetPowerFrame(frame, sizeof(frame), powerIndex);
     if (len == 0) return false;
     return sendAndWaitResponse(frame, len);
 }

@@ -4,7 +4,7 @@
 #include <ArduinoJson.h>
 
 static AsyncWebServer server(80);
-static bool _restartPending = false;
+static bool sRestartPending = false;
 
 void WebUI::begin(VtxConfig* cfg, ConfigStore* store) {
     static bool started = false;
@@ -31,14 +31,14 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store) {
                 return;
             }
             JsonDocument doc;
-            DeserializationError err = deserializeJson(doc, data, len);
+            const DeserializationError err = deserializeJson(doc, data, len);
             if (err) {
                 req->send(400, "application/json", "{\"error\":\"invalid JSON\"}");
                 return;
             }
             cfg->fromJson(doc);
             store->save(*cfg);
-            _restartPending = true;
+            sRestartPending = true;
             req->send(200, "application/json", "{\"ok\":true}");
         }
     );
@@ -50,4 +50,4 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store) {
     server.begin();
 }
 
-bool WebUI::restartPending() const { return _restartPending; }
+bool WebUI::restartPending() const { return sRestartPending; }

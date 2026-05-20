@@ -11,7 +11,7 @@ static HardwareSerial srxlSerial(0);
 uint16_t Srxl2::crc16(const uint8_t* data, size_t len) {
     uint16_t crc = 0xFFFF;
     for (size_t i = 0; i < len; i++) {
-        crc ^= (uint16_t)data[i] << 8;
+        crc ^= static_cast<uint16_t>(data[i]) << 8;
         for (int j = 0; j < 8; j++) {
             if (crc & 0x8000) crc = (crc << 1) ^ 0x1021;
             else              crc <<= 1;
@@ -40,12 +40,12 @@ bool Srxl2::parseFrame(const uint8_t* frame, size_t len, VtxPacket* out) {
     if (frame[1] != SRXL2_TYPE_CHANNEL) return false;
     if (frame[2] != len)                 return false;
 
-    uint16_t expected = crc16(&frame[1], len - 3);
-    uint16_t actual   = ((uint16_t)frame[len - 2] << 8) | frame[len - 1];
+    const uint16_t expected = crc16(&frame[1], len - 3);
+    const uint16_t actual   = (static_cast<uint16_t>(frame[len - 2]) << 8) | frame[len - 1];
     if (expected != actual) return false;
 
     const uint8_t* payload = &frame[3];
-    size_t         payloadLen = len - 5;
+    const size_t         payloadLen = len - 5;
     return findVtxInPayload(payload, payloadLen, out);
 }
 
@@ -56,7 +56,7 @@ void Srxl2::begin() {
 
 bool Srxl2::poll(VtxPacket* out) {
     while (srxlSerial.available()) {
-        uint8_t b = srxlSerial.read();
+        const uint8_t b = srxlSerial.read();
         if (_bufLen == 0 && b != SRXL2_SYNC) continue;
         if (_bufLen < SRXL2_MAX_FRAME) {
             _buf[_bufLen++] = b;
@@ -66,7 +66,7 @@ bool Srxl2::poll(VtxPacket* out) {
         if (_bufLen == 3 && _buf[2] < 5) {
             _bufLen = 0; // invalid length: resync
         } else if (_bufLen >= 3 && _bufLen == _buf[2]) {
-            bool ok = processBuffer(out);
+            const bool ok = processBuffer(out);
             _bufLen = 0;
             if (ok) return true;
         }
@@ -75,6 +75,6 @@ bool Srxl2::poll(VtxPacket* out) {
 }
 
 bool Srxl2::processBuffer(VtxPacket* out) {
-    return parseFrame(_buf, _bufLen, out);
+    return Srxl2::parseFrame(_buf, _bufLen, out);
 }
 #endif
