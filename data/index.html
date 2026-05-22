@@ -3,50 +3,326 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>VTX Controller</title>
+  <title>SRLX VTX CTRL</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Spektrum VTX Controller</h1>
 
-  <h2>VTX Status</h2>
-  <dl id="vtx-status">
-    <dt>Link</dt>      <dd id="st-link">--</dd>
-    <dt>Version</dt>   <dd id="st-ver">--</dd>
-    <dt>Frequency</dt> <dd id="st-freq">--</dd>
-    <dt>Power</dt>     <dd id="st-power">--</dd>
-    <dt>SRXL2</dt>     <dd id="st-srxl">--</dd>
-  </dl>
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-srlx">SRLX</span><span class="brand-suffix"> VTX CTRL</span>
+    </div>
+    <div class="conn-dot" id="connDot"></div>
+  </header>
 
-  <h2>Active Channel</h2>
-  <label>Band (0=Fatshark 1=Race 2=E 3=B 4=A)
-    <input type="number" id="band" min="0" max="4">
-  </label>
-  <label>Channel (0–7)
-    <input type="number" id="channel" min="0" max="7">
-  </label>
-  <label>Power Level (0=Off 1=1-14mW 2=15-25mW 3=26-99mW 4=100-299mW 5=300-600mW 6=601mW+)
-    <input type="number" id="powerLevel" min="0" max="6">
-  </label>
+  <nav class="tab-bar">
+    <button class="tab active" data-tab="vtx">VTX</button>
+    <button class="tab" data-tab="wifi">WIFI</button>
+    <button class="tab" data-tab="config">CONFIG</button>
+  </nav>
 
-  <h2>Wi-Fi Credentials</h2>
-  <label>SSID <input type="text" id="wifiSsid"></label>
-  <label>Password <input type="password" id="wifiPass"></label>
+  <main class="panels">
 
-  <h2>Frequency Table (MHz)</h2>
-  <p style="font-size:0.8rem;color:#888">Rows = bands (0–4), Columns = channels (1–8)</p>
-  <table>
-    <thead>
-      <tr>
-        <th>Band</th><th>Ch1</th><th>Ch2</th><th>Ch3</th><th>Ch4</th>
-        <th>Ch5</th><th>Ch6</th><th>Ch7</th><th>Ch8</th>
-      </tr>
-    </thead>
-    <tbody id="freqTable"></tbody>
-  </table>
+    <!-- VTX Panel -->
+    <section id="panel-vtx" class="panel active">
+      <div class="card status-card">
+        <div class="status-row">
+          <div class="status-indicator">
+            <span class="dot dot-gray" id="vtxDot"></span>
+            <span class="status-text" id="vtxStatusText">—</span>
+          </div>
+          <span class="badge" id="vtxBadge">VTX</span>
+        </div>
+        <div class="status-sub" id="vtxStatusSub">Waiting for device…</div>
+        <div class="live-row">
+          <span class="live-detail" id="st-freq">— MHz</span>
+          <span class="live-sep">·</span>
+          <span class="live-detail" id="st-power">—</span>
+          <span class="live-sep">·</span>
+          <span class="live-detail" id="st-srxl">SRXL —</span>
+        </div>
+      </div>
 
-  <button onclick="saveConfig()">Save &amp; Restart</button>
-  <div id="status"></div>
+      <div class="card">
+        <div class="section-label">CONFIGURED SETTINGS</div>
+
+        <div class="select-row">
+          <label>Band</label>
+          <div class="select-wrap">
+            <select id="vtxBand">
+              <option value="0">F (Fatshark)</option>
+              <option value="1">R (Race)</option>
+              <option value="2">E</option>
+              <option value="3">B</option>
+              <option value="4">A</option>
+            </select>
+            <span class="live-chip live-orange" id="chipBand">F</span>
+          </div>
+        </div>
+
+        <div class="select-row">
+          <label>Channel</label>
+          <div class="select-wrap">
+            <select id="vtxChannel">
+              <option value="0">CH 1</option>
+              <option value="1">CH 2</option>
+              <option value="2">CH 3</option>
+              <option value="3">CH 4</option>
+              <option value="4">CH 5</option>
+              <option value="5">CH 6</option>
+              <option value="6">CH 7</option>
+              <option value="7">CH 8</option>
+            </select>
+            <span class="live-chip live-orange" id="chipChannel">1</span>
+          </div>
+        </div>
+
+        <div class="select-row">
+          <label>Power</label>
+          <div class="select-wrap">
+            <select id="vtxPower">
+              <option value="0">Off</option>
+              <option value="1">1–14 mW</option>
+              <option value="2">15–25 mW</option>
+              <option value="3">26–99 mW</option>
+              <option value="4">100–299 mW</option>
+              <option value="5">300–600 mW</option>
+              <option value="6">601 mW+</option>
+            </select>
+            <span class="live-chip live-blue" id="chipPower">—</span>
+          </div>
+        </div>
+
+        <button class="btn-primary" onclick="applyVtxSettings()">⚡ Apply Settings</button>
+        <div class="status-msg" id="vtxMsg"></div>
+      </div>
+    </section>
+
+    <!-- WIFI Panel -->
+    <section id="panel-wifi" class="panel">
+      <div class="mode-toggle">
+        <button class="mode-btn active" id="modeApBtn" onclick="setWifiMode('ap')">Access Point</button>
+        <button class="mode-btn" id="modeClientBtn" onclick="setWifiMode('client')">WiFi Client</button>
+      </div>
+
+      <!-- AP Section -->
+      <div id="apSection">
+        <div class="card mode-info-card">
+          <div class="mode-info-row">
+            <span class="dot dot-orange"></span>
+            <span class="mode-info-text">ESP32 broadcasts its own WiFi network. Connect your device to it directly.</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-label">HOTSPOT SETTINGS</div>
+          <div class="form-group">
+            <label>Network Name (SSID)</label>
+            <input type="text" id="apSsid" value="ESP32-VTX">
+          </div>
+          <div class="form-group">
+            <label>Password <span class="label-hint">Leave blank for open network</span></label>
+            <input type="password" id="apPass" placeholder="Leave blank for open network">
+          </div>
+          <div class="form-group">
+            <label>WiFi Channel</label>
+            <select id="apChannel">
+              <option value="1">Ch 1</option>
+              <option value="2">Ch 2</option>
+              <option value="3" selected>Ch 3</option>
+              <option value="4">Ch 4</option>
+              <option value="5">Ch 5</option>
+              <option value="6">Ch 6</option>
+              <option value="7">Ch 7</option>
+              <option value="8">Ch 8</option>
+              <option value="9">Ch 9</option>
+              <option value="10">Ch 10</option>
+              <option value="11">Ch 11</option>
+              <option value="12">Ch 12</option>
+              <option value="13">Ch 13</option>
+            </select>
+          </div>
+          <div class="info-row">
+            <span>📶</span>
+            <span>AP Address: <strong id="apAddressVal">192.168.4.1</strong></span>
+          </div>
+        </div>
+        <button class="btn-primary" onclick="saveWifiSettings()">💾 Save Settings</button>
+        <div class="status-msg" id="wifiMsg"></div>
+      </div>
+
+      <!-- Client Section -->
+      <div id="clientSection" class="hidden">
+        <div class="card mode-info-card">
+          <div class="mode-info-row">
+            <span class="dot dot-blue"></span>
+            <span class="mode-info-text">ESP32 connects to your existing WiFi network for remote access.</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header-row">
+            <div class="section-label">AVAILABLE NETWORKS</div>
+            <button class="btn-ghost" onclick="scanNetworks()">↺ Scan</button>
+          </div>
+          <div class="network-list" id="networkList">
+            <div class="network-empty">Tap Scan to search for networks</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-label">CREDENTIALS</div>
+          <div class="form-group">
+            <label>SSID</label>
+            <input type="text" id="clientSsid" placeholder="Network name">
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <div class="input-wrap">
+              <input type="password" id="clientPass" placeholder="Password">
+              <button class="input-eye-btn" onclick="togglePassVis('clientPass',this)">👁</button>
+            </div>
+          </div>
+        </div>
+        <button class="btn-primary" onclick="saveWifiSettings()">🔗 Save &amp; Connect</button>
+        <div class="status-msg" id="clientMsg"></div>
+        <div class="card conn-status-card">
+          <div class="status-row">
+            <div class="status-indicator">
+              <span class="dot dot-gray" id="connStatusDot"></span>
+              <span id="connStatusText">Not Connected</span>
+            </div>
+            <button class="btn-ghost" onclick="saveWifiSettings()">Retry</button>
+          </div>
+          <div class="conn-details">
+            <div class="conn-detail-row"><span>IP Address</span><span id="connIp">—</span></div>
+            <div class="conn-detail-row"><span>Gateway</span><span id="connGw">—</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONFIG Panel -->
+    <section id="panel-config" class="panel">
+      <div class="card">
+        <div class="section-label">VTX PROTOCOL</div>
+        <select id="vtxProtocol" onchange="saveProtocol()">
+          <option value="smartaudio">Smart Audio</option>
+          <option value="tramp">IRC Tramp</option>
+          <option value="msp">MSP</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <div class="card-header-row">
+          <div class="section-label">VTX TABLE</div>
+          <div class="card-header-actions">
+            <button class="btn-ghost" onclick="uploadJson()">⬆ Upload JSON</button>
+            <button class="btn-accent-sm" onclick="showAddDialog()">+ Add</button>
+          </div>
+        </div>
+        <table class="freq-table">
+          <thead>
+            <tr>
+              <th>BAND</th><th>CH</th><th>FREQ (MHz)</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="freqTableBody"></tbody>
+        </table>
+        <div class="empty-state hidden" id="noEntries">No entries. Tap + Add above.</div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Add Entry Modal -->
+  <div class="modal-overlay hidden" id="addModal" onclick="overlayClick(event,'addModal')">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <h3 class="sheet-title">Add Entry</h3>
+      <div class="sheet-row">
+        <label class="sheet-label">Band</label>
+        <select id="addBand" class="sheet-select">
+          <option value="">Select band…</option>
+          <option value="4">A</option>
+          <option value="3">B</option>
+          <option value="2">E</option>
+          <option value="0">F (Fatshark)</option>
+          <option value="1">R (Race)</option>
+        </select>
+      </div>
+      <div class="sheet-row">
+        <label class="sheet-label">Channel</label>
+        <div class="stepper">
+          <button class="stepper-btn" onclick="stepChannel(-1)">−</button>
+          <span class="stepper-val" id="addChannelVal">1</span>
+          <button class="stepper-btn" onclick="stepChannel(1)">+</button>
+        </div>
+      </div>
+      <div class="sheet-row">
+        <label class="sheet-label">Frequency</label>
+        <div class="freq-input-wrap">
+          <input type="number" id="addFreq" placeholder="e.g. 5740" min="5400" max="6000">
+          <span class="freq-unit">MHz</span>
+        </div>
+      </div>
+      <div class="hint-row">
+        <span class="hint-icon">⚠</span>
+        <span class="hint-text">Valid FPV range: 5645–5945 MHz</span>
+      </div>
+      <div class="sheet-btn-group">
+        <button class="btn-green" onclick="confirmAdd()">+ Add Entry</button>
+        <button class="btn-secondary" onclick="hideModal('addModal')">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Entry Modal -->
+  <div class="modal-overlay hidden" id="editModal" onclick="overlayClick(event,'editModal')">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <h3 class="sheet-title">Edit Entry</h3>
+      <div class="entry-chip" id="editEntryChip"></div>
+      <div class="sheet-row">
+        <label class="sheet-label">Band</label>
+        <div class="sheet-readonly" id="editBandLabel"></div>
+      </div>
+      <div class="sheet-row">
+        <label class="sheet-label">Channel</label>
+        <div class="sheet-readonly" id="editChannelLabel"></div>
+      </div>
+      <div class="sheet-row">
+        <label class="sheet-label">Frequency</label>
+        <div class="freq-input-wrap">
+          <input type="number" id="editFreq" min="5400" max="6000">
+          <span class="freq-unit">MHz</span>
+        </div>
+      </div>
+      <div class="hint-row">
+        <span class="hint-icon">⚠</span>
+        <span class="hint-text">Valid FPV range: 5645–5945 MHz</span>
+      </div>
+      <div class="sheet-btn-group">
+        <button class="btn-primary" onclick="confirmEdit()">✓ Save</button>
+        <button class="btn-secondary" onclick="hideModal('editModal')">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirm Modal -->
+  <div class="modal-overlay hidden" id="deleteModal" onclick="overlayClick(event,'deleteModal')">
+    <div class="sheet sheet-center">
+      <div class="sheet-handle"></div>
+      <div class="delete-icon-wrap">
+        <div class="delete-icon-circle">🗑</div>
+      </div>
+      <h3 class="sheet-title sheet-title-center">Delete Entry?</h3>
+      <p class="sheet-desc" id="deleteDesc"></p>
+      <div class="sheet-btn-group">
+        <button class="btn-danger" onclick="confirmDelete()">🗑 Delete Entry</button>
+        <button class="btn-secondary" onclick="hideModal('deleteModal')">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="jsonUpload" accept=".json" style="display:none" onchange="handleJsonUpload(event)">
 
   <script src="app.js"></script>
 </body>
