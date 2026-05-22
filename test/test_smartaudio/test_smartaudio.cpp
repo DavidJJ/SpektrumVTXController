@@ -90,6 +90,71 @@ void test_build_get_settings_frame_crc() {
     TEST_ASSERT_EQUAL_HEX8(0x0B, frame[4]);  // known CRC8-DVB-S2 of {0x01, 0x00}
 }
 
+// Helper: builds a valid V2 buffer (resp_cmd=0x01, ch=3, power=2, opMode=0, freq=5800)
+static void make_v2_buf(uint8_t* buf) {
+    buf[0] = 0x01;   // RESP_CMD
+    buf[1] = 0x05;   // LEN (V2)
+    buf[2] = 0x03;   // channel
+    buf[3] = 0x02;   // powerIndex
+    buf[4] = 0x00;   // opMode
+    buf[5] = 0x16;   // freq_hi  (5800 = 0x16A8)
+    buf[6] = 0xA8;   // freq_lo
+    buf[7] = SmartAudio::crc8dvb(buf, 7);  // CRC over bytes 0–6
+}
+
+void test_parse_settings_v2_returns_true() {
+    uint8_t buf[8];
+    make_v2_buf(buf);
+    SaSettings out{};
+    TEST_ASSERT_TRUE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
+}
+
+void test_parse_settings_v2_fields() {
+    uint8_t buf[8];
+    make_v2_buf(buf);
+    SaSettings out{};
+    SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out);
+    TEST_ASSERT_EQUAL_UINT8(2,    out.saVersion);
+    TEST_ASSERT_EQUAL_UINT8(3,    out.channel);
+    TEST_ASSERT_EQUAL_UINT8(2,    out.powerIndex);
+    TEST_ASSERT_EQUAL_UINT8(0,    out.opMode);
+    TEST_ASSERT_EQUAL_UINT16(5800, out.freqMhz);
+    TEST_ASSERT_EQUAL_UINT8(0,    out.powerDbm);
+}
+
+void test_parse_settings_v21_fields() {
+    uint8_t buf[9];
+    buf[0] = 0x01;   // RESP_CMD
+    buf[1] = 0x06;   // LEN (V2.1)
+    buf[2] = 0x03;   // channel
+    buf[3] = 0x02;   // powerIndex
+    buf[4] = 0x00;   // opMode
+    buf[5] = 0x16;   // freq_hi
+    buf[6] = 0xA8;   // freq_lo
+    buf[7] = 0x19;   // powerDbm = 25
+    buf[8] = SmartAudio::crc8dvb(buf, 8);
+    SaSettings out{};
+    TEST_ASSERT_TRUE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
+    TEST_ASSERT_EQUAL_UINT8(21,   out.saVersion);
+    TEST_ASSERT_EQUAL_UINT8(25,   out.powerDbm);
+    TEST_ASSERT_EQUAL_UINT16(5800, out.freqMhz);
+}
+
+void test_parse_settings_bad_crc_returns_false() {
+    uint8_t buf[8];
+    make_v2_buf(buf);
+    buf[7] ^= 0xFF;  // corrupt CRC
+    SaSettings out{};
+    TEST_ASSERT_FALSE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
+}
+
+void test_parse_settings_bad_len_returns_false() {
+    uint8_t buf[8] = { 0x01, 0x04, 0x03, 0x02, 0x00, 0x16, 0xA8, 0x00 };
+    // LEN=4 is invalid (must be 5 or 6)
+    SaSettings out{};
+    TEST_ASSERT_FALSE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_crc8_dvb_self_consistent);
@@ -104,5 +169,10 @@ int main(int argc, char **argv) {
     RUN_TEST(test_build_get_settings_frame_length);
     RUN_TEST(test_build_get_settings_frame_header);
     RUN_TEST(test_build_get_settings_frame_crc);
+    RUN_TEST(test_parse_settings_v2_returns_true);
+    RUN_TEST(test_parse_settings_v2_fields);
+    RUN_TEST(test_parse_settings_v21_fields);
+    RUN_TEST(test_parse_settings_bad_crc_returns_false);
+    RUN_TEST(test_parse_settings_bad_len_returns_false);
     return UNITY_END();
 }

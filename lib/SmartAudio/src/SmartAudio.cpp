@@ -51,6 +51,24 @@ size_t SmartAudio::buildGetSettingsFrame(uint8_t* frame, size_t frameSize) {
     return 5;
 }
 
+bool SmartAudio::parseSettingsBuffer(const uint8_t* buf, size_t bufLen, SaSettings& out) {
+    if (bufLen < 8) return false;
+    const uint8_t len = buf[1];
+    if (len != 5 && len != 6) return false;
+    if (bufLen != (size_t)(len + 3)) return false;
+
+    const uint8_t expected_crc = crc8dvb(buf, len + 2);  // over RESP_CMD + LEN + payload
+    if (buf[len + 2] != expected_crc) return false;
+
+    out.saVersion  = (len == 6) ? 21 : 2;
+    out.channel    = buf[2];
+    out.powerIndex = buf[3];
+    out.opMode     = buf[4];
+    out.freqMhz    = ((uint16_t)buf[5] << 8) | buf[6];
+    out.powerDbm   = (len == 6) ? buf[7] : 0;
+    return true;
+}
+
 #ifndef UNIT_TEST
 void SmartAudio::begin() {
     saSerial.begin(4800, SERIAL_8N1, PIN_SMARTAUDIO, PIN_SMARTAUDIO);
