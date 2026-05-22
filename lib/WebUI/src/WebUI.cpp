@@ -3,13 +3,32 @@
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 
-static AsyncWebServer server(80);
-static bool sRestartPending = false;
+static AsyncWebServer    server(80);
+static AsyncEventSource  sEvents("/api/events");
+static bool              sRestartPending = false;
+static const VtxState*  sVtxState = nullptr;
 
-void WebUI::begin(VtxConfig* cfg, ConfigStore* store) {
+static String serializeState(const VtxState& s) {
+    JsonDocument doc;
+    doc["vtxLinked"]        = s.vtxLinked;
+    doc["vtxSettingsValid"] = s.vtxSettingsValid;
+    doc["vtxSaVersion"]     = s.vtxSaVersion;
+    doc["vtxFreqMhz"]       = s.vtxFreqMhz;
+    doc["vtxPowerIndex"]    = s.vtxPowerIndex;
+    doc["vtxPowerDbm"]      = s.vtxPowerDbm;
+    doc["vtxOpMode"]        = s.vtxOpMode;
+    doc["srxlActive"]       = s.srxlActive;
+    String body;
+    serializeJson(doc, body);
+    return body;
+}
+
+void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
     static bool started = false;
     if (started) return;
     started = true;
+
+    sVtxState = state;
 
     server.serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
 
@@ -43,11 +62,22 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store) {
         }
     );
 
+    sEvents.onConnect([](AsyncEventSourceClient* client) {
+        if (sVtxState) {
+            client->send(serializeState(*sVtxState).c_str(), "state", millis());
+        }
+    });
+    server.addHandler(&sEvents);
+
     server.onNotFound([](AsyncWebServerRequest* req) {
         req->send(404, "text/plain", "Not found");
     });
 
     server.begin();
+}
+
+void WebUI::pushState(const VtxState& state) {
+    sEvents.send(serializeState(state).c_str(), "state", millis());
 }
 
 bool WebUI::restartPending() const { return sRestartPending; }
