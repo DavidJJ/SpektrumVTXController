@@ -94,18 +94,20 @@ bool SmartAudio::parseResponse(SaSettings& out) {
 
     // Find 0xAA 0x55 preamble
     bool found_aa = false;
+    bool preamble_found = false;
     while (millis() < deadline) {
         if (!saSerial.available()) continue;
         const uint8_t b = saSerial.read();
         if (!found_aa) {
             found_aa = (b == 0xAA);
         } else if (b == 0x55) {
+            preamble_found = true;
             break;
         } else {
             found_aa = (b == 0xAA);
         }
     }
-    if (!found_aa) return false;
+    if (!preamble_found) return false;
 
     // Read RESP_CMD + LEN
     uint8_t buf[9];
@@ -120,7 +122,7 @@ bool SmartAudio::parseResponse(SaSettings& out) {
     if (payload_len != 5 && payload_len != 6) return false;
 
     // Read payload + CRC
-    const uint8_t total = payload_len + 3;  // RESP_CMD + LEN + payload + CRC
+    const uint8_t total = payload_len + 3;  // 1 RESP_CMD + 1 LEN + payload_len + 1 CRC
     for (uint8_t i = 2; i < total; i++) {
         while (!saSerial.available()) {
             if (millis() >= deadline) return false;
