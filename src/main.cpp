@@ -23,6 +23,15 @@ static uint32_t last_display_update = 0;
 static constexpr uint32_t DISPLAY_INTERVAL_MS = 500;
 static constexpr uint32_t LINK_TIMEOUT_MS     = 3000;
 
+static void applySettings(VtxState& s, const SaSettings& sa) {
+    s.vtxSettingsValid = true;
+    s.vtxSaVersion     = sa.saVersion;
+    s.vtxFreqMhz       = sa.freqMhz;
+    s.vtxPowerIndex    = sa.powerIndex;
+    s.vtxPowerDbm      = sa.powerDbm;
+    s.vtxOpMode        = sa.opMode;
+}
+
 void setup() {
     Serial.begin(115200);
     pinMode(PIN_LED, OUTPUT);
@@ -34,7 +43,6 @@ void setup() {
     store.begin();
     store.load(config);
 
-    // Initialize runtime state from persisted config
     state.srxlBand      = config.band;
     state.srxlChannel   = config.channel;
     state.powerLevel    = config.powerLevel;
@@ -49,10 +57,21 @@ void setup() {
     Serial.printf("IP: %s  mode: %s\n", wifi.localIp(), sta ? "STA" : "AP");
     delay(1500);
 
-    web_ui.begin(&config, &store);
+    web_ui.begin(&config, &store, &state);
 
     srxl2.begin();
     smartaudio.begin();
+
+    // Probe VTX for initial state — up to 3 attempts
+    for (int i = 0; i < 3 && !state.vtxSettingsValid; i++) {
+        SaSettings s{};
+        if (smartaudio.getSettings(s)) {
+            applySettings(state, s);
+            state.vtxLastRxMs = millis();
+        } else if (i < 2) {
+            delay(200);
+        }
+    }
 
     display.showStatus(state.srxlBand, state.srxlChannel,
                        state.activeFreqMhz, state.powerLevel,
@@ -67,14 +86,13 @@ void loop() {
 
     VtxPacket pkt{};
     if (srxl2.poll(&pkt)) {
-        state.srxlBand    = pkt.band;
-        state.srxlChannel = pkt.channel;
-        state.powerLevel  = pkt.power;
-        state.pitMode     = pkt.pit;
-        state.srxlActive  = true;
+        state.srxlBand     = pkt.band;
+        state.srxlChannel  = pkt.channel;
+        state.powerLevel   = pkt.power;
+        state.pitMode      = pkt.pit;
+        state.srxlActive   = true;
         state.srxlLastRxMs = millis();
 
-        // Validate indices before table lookup
         const uint8_t b = pkt.band    < VTX_NUM_BANDS    ? pkt.band    : 0;
         const uint8_t c = pkt.channel < VTX_NUM_CHANNELS ? pkt.channel : 0;
         if (b != pkt.band || c != pkt.channel) {
@@ -84,30 +102,39 @@ void loop() {
         const uint16_t freq = config.freqTable[b][c];
         state.activeFreqMhz = freq;
 
-        const bool linked = smartaudio.setFrequency(freq);
-        if (linked) {
-            delay(50); // VTX needs time to apply frequency before accepting next command
-            smartaudio.setPower(pkt.power);
-            state.vtxLinked   = true;
+        SaSettings s{};
+        if (smartaudio.setFrequency(freq, s)) {
+            applySettings(state, s);
             state.vtxLastRxMs = millis();
+            delay(50);
+            if (smartaudio.setPower(pkt.power, s)) {
+                applySettings(state, s);
+                state.vtxLastRxMs = millis();
+            }
         }
     }
 
     const uint32_t now = millis();
 
-    // Timeout flags
     if (state.srxlActive && now - state.srxlLastRxMs > LINK_TIMEOUT_MS)
         state.srxlActive = false;
-    if (state.vtxLinked && (now - state.vtxLastRxMs > LINK_TIMEOUT_MS))
-        state.vtxLinked = false;
 
-    // Refresh OLED at a fixed rate
+    // vtxLinked is derived — true only when we have valid settings within timeout
+    state.vtxLinked = state.vtxSettingsValid &&
+                      (now - state.vtxLastRxMs <= LINK_TIMEOUT_MS);
+
     if (now - last_display_update > DISPLAY_INTERVAL_MS) {
         last_display_update = now;
         display.showStatus(state.srxlBand, state.srxlChannel,
                            state.activeFreqMhz, state.powerLevel,
                            state.vtxLinked, state.srxlActive);
-        // Blink LED when SRXL2 is active
         digitalWrite(PIN_LED, state.srxlActive ? LOW : HIGH);
+    }
+
+    // Push state to SSE clients whenever anything changes
+    static VtxState last_pushed = {};
+    if (memcmp(&state, &last_pushed, sizeof(VtxState)) != 0) {
+        web_ui.pushState(state);
+        last_pushed = state;
     }
 }
