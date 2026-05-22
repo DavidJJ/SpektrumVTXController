@@ -73,6 +73,8 @@ void setup() {
         }
     }
 
+    state.vtxLinked = state.vtxSettingsValid &&
+                      (millis() - state.vtxLastRxMs <= LINK_TIMEOUT_MS);
     display.showStatus(state.srxlBand, state.srxlChannel,
                        state.activeFreqMhz, state.powerLevel,
                        state.vtxLinked, state.srxlActive);
@@ -105,7 +107,6 @@ void loop() {
         SaSettings s{};
         if (smartaudio.setFrequency(freq, s)) {
             applySettings(state, s);
-            state.vtxLastRxMs = millis();
             delay(50);
             if (smartaudio.setPower(pkt.power, s)) {
                 applySettings(state, s);
