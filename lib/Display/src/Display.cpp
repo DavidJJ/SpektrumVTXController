@@ -32,6 +32,17 @@ void Display::showStatus(uint8_t srxlBand, uint8_t srxlChannel,
     u8g2.sendBuffer();
 }
 
+void Display::showWifiInfo(const char* ssid, const char* ip) {
+    char l1[16], l2[16];
+    snprintf(l1, sizeof(l1), "%s", ssid);
+    snprintf(l2, sizeof(l2), "%s", ip);
+    u8g2.clearBuffer();
+    u8g2.setFont(u8g2_font_5x7_tr);
+    u8g2.drawStr(0, 8,  l1);
+    u8g2.drawStr(0, 20, l2);
+    u8g2.sendBuffer();
+}
+
 void Display::showMessage(const char* line1, const char* line2) {
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_5x7_tr);

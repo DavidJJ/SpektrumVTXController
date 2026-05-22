@@ -20,8 +20,16 @@ SmartAudio  smartaudio;
 VtxState state = {};
 
 static uint32_t last_display_update = 0;
-static constexpr uint32_t DISPLAY_INTERVAL_MS = 500;
-static constexpr uint32_t LINK_TIMEOUT_MS     = 3000;
+static constexpr uint32_t DISPLAY_INTERVAL_MS  = 500;
+static constexpr uint32_t LINK_TIMEOUT_MS      = 3000;
+static constexpr uint32_t BOOT_WIFI_DISPLAY_MS = 10000;
+static constexpr uint32_t BUTTON_DEBOUNCE_MS   = 50;
+
+enum DisplayMode { MODE_WIFI, MODE_VTX };
+static DisplayMode displayMode   = MODE_WIFI;
+static uint32_t    bootWifiEndMs = 0;
+static bool        lastBtnState  = true;   // HIGH = not pressed
+static uint32_t    lastBtnChange = 0;
 
 static void applySettings(VtxState& s, const SaSettings& sa) {
     s.vtxSettingsValid = true;
@@ -34,7 +42,8 @@ static void applySettings(VtxState& s, const SaSettings& sa) {
 
 void setup() {
     Serial.begin(115200);
-    pinMode(PIN_LED, OUTPUT);
+    pinMode(PIN_LED,    OUTPUT);
+    pinMode(PIN_BUTTON, INPUT);
     digitalWrite(PIN_LED, HIGH);
 
     display.begin();
@@ -51,11 +60,8 @@ void setup() {
     display.showMessage("Starting WiFi...", config.wifiSsid);
     const bool sta = wifi.begin(config.wifiSsid, config.wifiPass);
 
-    char ip_line[32];
-    snprintf(ip_line, sizeof(ip_line), "%s", wifi.localIp());
-    display.showMessage(sta ? "WiFi OK" : "AP mode", ip_line);
     Serial.printf("IP: %s  mode: %s\n", wifi.localIp(), sta ? "STA" : "AP");
-    delay(1500);
+    display.showWifiInfo(wifi.ssid(), wifi.localIp());
 
     web_ui.begin(&config, &store, &state);
 
@@ -75,9 +81,7 @@ void setup() {
 
     state.vtxLinked = state.vtxSettingsValid &&
                       (millis() - state.vtxLastRxMs <= LINK_TIMEOUT_MS);
-    display.showStatus(state.srxlBand, state.srxlChannel,
-                       state.activeFreqMhz, state.powerLevel,
-                       state.vtxLinked, state.srxlActive);
+    bootWifiEndMs = millis() + BOOT_WIFI_DISPLAY_MS;
 }
 
 void loop() {
@@ -117,6 +121,23 @@ void loop() {
 
     const uint32_t now = millis();
 
+    // Button debounce — toggle display mode on falling edge
+    const bool btnState = (digitalRead(PIN_BUTTON) == HIGH);
+    if (btnState != lastBtnState && (now - lastBtnChange) > BUTTON_DEBOUNCE_MS) {
+        lastBtnChange = now;
+        lastBtnState  = btnState;
+        if (!btnState) {  // falling edge = press
+            displayMode   = (displayMode == MODE_VTX) ? MODE_WIFI : MODE_VTX;
+            bootWifiEndMs = 0;  // cancel boot auto-switch
+        }
+    }
+
+    // Auto-switch from WiFi info to VTX status after boot
+    if (bootWifiEndMs && now >= bootWifiEndMs) {
+        displayMode   = MODE_VTX;
+        bootWifiEndMs = 0;
+    }
+
     if (state.srxlActive && now - state.srxlLastRxMs > LINK_TIMEOUT_MS)
         state.srxlActive = false;
 
@@ -126,9 +147,13 @@ void loop() {
 
     if (now - last_display_update > DISPLAY_INTERVAL_MS) {
         last_display_update = now;
-        display.showStatus(state.srxlBand, state.srxlChannel,
-                           state.activeFreqMhz, state.powerLevel,
-                           state.vtxLinked, state.srxlActive);
+        if (displayMode == MODE_WIFI) {
+            display.showWifiInfo(wifi.ssid(), wifi.localIp());
+        } else {
+            display.showStatus(state.srxlBand, state.srxlChannel,
+                               state.activeFreqMhz, state.powerLevel,
+                               state.vtxLinked, state.srxlActive);
+        }
         digitalWrite(PIN_LED, state.srxlActive ? LOW : HIGH);
     }
 

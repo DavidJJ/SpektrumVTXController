@@ -3,7 +3,29 @@
     "allow": [
       "Bash(git init *)",
       "Bash(git add *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(platformio run *)",
+      "Bash(git -C /Users/davidjust/Projects/SpektrumVTXController add platformio.ini include/pins.h include/vtx_state.h)",
+      "Bash(git -C /Users/davidjust/Projects/SpektrumVTXController commit -m ' *)",
+      "Bash(git *)",
+      "Bash(platformio test *)",
+      "Bash(xargs cat *)",
+      "Bash(xargs ls *)",
+      "Bash(cat)",
+      "Bash(g++ -o /tmp/compute_crc /tmp/compute_crc.cpp)",
+      "Bash(/tmp/compute_crc)",
+      "Bash(python3 -c \"import sys,json; cmd=json.loads\\(sys.stdin.read\\(\\)\\)[0]['command']; [print\\(p\\) for p in cmd.split\\(\\) if p.startswith\\('-I'\\) or 'include' in p.lower\\(\\)]\")",
+      "Bash(python3 -c ' *)",
+      "Bash(g++ --version)",
+      "Bash(g++ -std=gnu++17 -x c++ - -fsyntax-only)",
+      "Bash(clang++ -std=gnu++17 -x c++ - -fsyntax-only)",
+      "Skill(superpowers:brainstorming)",
+      "Skill(superpowers:writing-plans)",
+      "Skill(superpowers:subagent-driven-development)",
+      "Bash(g++ /tmp/crc_check.cpp -o /tmp/crc_check)",
+      "Bash(/tmp/crc_check)",
+      "Bash(echo \"exit: $?\")",
+      "Skill(superpowers:finishing-a-development-branch)"
     ]
   }
 }
