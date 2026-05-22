@@ -41,6 +41,16 @@ size_t SmartAudio::buildSetPowerFrame(uint8_t* frame, size_t frameSize, uint8_t 
     return 6;
 }
 
+size_t SmartAudio::buildGetSettingsFrame(uint8_t* frame, size_t frameSize) {
+    if (frameSize < 5) return 0;
+    frame[0] = 0xAA;
+    frame[1] = 0x55;
+    frame[2] = SA_CMD_GET_SETTINGS;
+    frame[3] = 0x00;
+    frame[4] = crc8dvb(&frame[2], 2);
+    return 5;
+}
+
 #ifndef UNIT_TEST
 void SmartAudio::begin() {
     saSerial.begin(4800, SERIAL_8N1, PIN_SMARTAUDIO, PIN_SMARTAUDIO);

@@ -67,6 +67,28 @@ void test_build_set_power_header() {
     TEST_ASSERT_EQUAL_HEX8(0x55, frame[1]);
 }
 
+void test_build_get_settings_frame_length() {
+    uint8_t frame[8];
+    size_t len = SmartAudio::buildGetSettingsFrame(frame, sizeof(frame));
+    TEST_ASSERT_EQUAL_UINT(5, len);
+}
+
+void test_build_get_settings_frame_header() {
+    uint8_t frame[8];
+    SmartAudio::buildGetSettingsFrame(frame, sizeof(frame));
+    TEST_ASSERT_EQUAL_HEX8(0xAA, frame[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x55, frame[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x01, frame[2]);  // SA_CMD_GET_SETTINGS
+    TEST_ASSERT_EQUAL_HEX8(0x00, frame[3]);  // LEN = 0 (no payload)
+}
+
+void test_build_get_settings_frame_crc() {
+    uint8_t frame[8];
+    SmartAudio::buildGetSettingsFrame(frame, sizeof(frame));
+    uint8_t expected = SmartAudio::crc8dvb(&frame[2], 2);  // over cmd + len
+    TEST_ASSERT_EQUAL_HEX8(expected, frame[4]);
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_crc8_dvb_self_consistent);
@@ -78,5 +100,8 @@ int main(int argc, char **argv) {
     RUN_TEST(test_build_set_freq_crc_byte);
     RUN_TEST(test_build_set_power_crc_byte);
     RUN_TEST(test_build_set_power_header);
+    RUN_TEST(test_build_get_settings_frame_length);
+    RUN_TEST(test_build_get_settings_frame_header);
+    RUN_TEST(test_build_get_settings_frame_crc);
     return UNITY_END();
 }
