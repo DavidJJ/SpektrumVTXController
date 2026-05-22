@@ -1,101 +1,401 @@
-const BAND_NAMES = ['Fatshark', 'Race', 'E', 'B', 'A'];
+// Band index -> letter (matches API freqTable row order)
+var BAND = ['F', 'R', 'E', 'B', 'A'];
 
-// SSE — update VTX Status section on each push from device
-const es = new EventSource('/api/events');
-es.addEventListener('state', e => {
-  const s = JSON.parse(e.data);
+var cfg = {
+  band: 0, channel: 0, powerLevel: 3,
+  wifiMode: 'ap', wifiSsid: '', wifiPass: '',
+  apSsid: 'ESP32-VTX', apPass: '', apChannel: 3,
+  protocol: 'smartaudio',
+  freqTable: [
+    [5740,5760,5780,5800,5820,5840,5860,5880], // F
+    [5658,5695,5732,5769,5806,5843,5880,5917], // R
+    [5705,5685,5665,5645,5885,5905,5925,5945], // E
+    [5733,5752,5771,5790,5809,5828,5847,5866], // B
+    [5865,5845,5825,5805,5785,5765,5745,5725], // A
+  ],
+};
 
-  document.getElementById('st-link').textContent =
-    s.vtxLinked ? 'OK' : '--';
+var editTarget = null;
+var deleteTarget = null;
+var addCh = 1;
 
-  document.getElementById('st-ver').textContent =
-    s.vtxSettingsValid
-      ? (s.vtxSaVersion === 21 ? 'SA V2.1' : 'SA V2')
-      : '--';
+// ── SSE ──────────────────────────────────────────────────────────
+var es = new EventSource('/api/events');
 
-  document.getElementById('st-freq').textContent =
-    s.vtxSettingsValid ? `${s.vtxFreqMhz} MHz` : '--';
+es.addEventListener('state', function(e) {
+  var s = JSON.parse(e.data);
+  var dot      = document.getElementById('vtxDot');
+  var stText   = document.getElementById('vtxStatusText');
+  var stSub    = document.getElementById('vtxStatusSub');
+  var connDot  = document.getElementById('connDot');
 
-  document.getElementById('st-power').textContent =
-    s.vtxSettingsValid
-      ? (s.vtxSaVersion === 21
-          ? `${s.vtxPowerIndex} (${s.vtxPowerDbm} dBm)`
-          : String(s.vtxPowerIndex))
-      : '--';
+  if (s.vtxLinked) {
+    dot.className = 'dot dot-green';
+    stText.textContent = 'Connected';
+    connDot.className = 'conn-dot online';
+  } else {
+    dot.className = 'dot dot-gray';
+    stText.textContent = 'No VTX';
+    connDot.className = 'conn-dot';
+  }
 
-  document.getElementById('st-srxl').textContent =
-    s.srxlActive ? 'OK' : '--';
+  if (s.vtxSettingsValid) {
+    var ver = s.vtxSaVersion === 21 ? 'SA V2.1' : 'SA V2';
+    stSub.textContent = ver;
+    document.getElementById('vtxBadge').textContent = ver;
+    document.getElementById('st-freq').textContent  = s.vtxFreqMhz + ' MHz';
+    document.getElementById('st-power').textContent =
+      s.vtxSaVersion === 21
+        ? s.vtxPowerIndex + ' (' + s.vtxPowerDbm + ' dBm)'
+        : String(s.vtxPowerIndex);
+  } else {
+    stSub.textContent = 'No settings';
+    document.getElementById('st-freq').textContent  = '— MHz';
+    document.getElementById('st-power').textContent = '—';
+  }
+
+  document.getElementById('st-srxl').textContent = s.srxlActive ? 'SRXL OK' : 'SRXL —';
 });
 
+es.onerror = function() {
+  document.getElementById('connDot').className = 'conn-dot';
+};
+
+// ── Load / Save config ────────────────────────────────────────────
 async function loadConfig() {
-  const res = await fetch('/api/config');
-  const cfg = await res.json();
+  try {
+    var res = await fetch('/api/config');
+    if (!res.ok) return;
+    var data = await res.json();
+    if (data.band        != null) cfg.band        = data.band;
+    if (data.channel     != null) cfg.channel     = data.channel;
+    if (data.powerLevel  != null) cfg.powerLevel  = data.powerLevel;
+    if (data.wifiMode    != null) cfg.wifiMode    = data.wifiMode;
+    if (data.wifiSsid    != null) cfg.wifiSsid    = data.wifiSsid;
+    if (data.wifiPass    != null) cfg.wifiPass    = data.wifiPass;
+    if (data.apSsid      != null) cfg.apSsid      = data.apSsid;
+    if (data.apPass      != null) cfg.apPass      = data.apPass;
+    if (data.apChannel   != null) cfg.apChannel   = data.apChannel;
+    if (data.protocol    != null) cfg.protocol    = data.protocol;
+    if (data.freqTable && data.freqTable.length) cfg.freqTable = data.freqTable;
+  } catch (err) {
+    console.warn('loadConfig failed, using defaults');
+  }
+  renderAll();
+}
 
-  document.getElementById('band').value       = cfg.band ?? 1;
-  document.getElementById('channel').value    = cfg.channel ?? 0;
-  document.getElementById('powerLevel').value = cfg.powerLevel ?? 3;
-  document.getElementById('wifiSsid').value   = cfg.wifiSsid ?? '';
-  document.getElementById('wifiPass').value   = cfg.wifiPass ?? '';
+function renderAll() {
+  document.getElementById('vtxBand').value    = cfg.band;
+  document.getElementById('vtxChannel').value = cfg.channel;
+  document.getElementById('vtxPower').value   = cfg.powerLevel;
+  updateChips();
 
-  const tbody = document.getElementById('freqTable');
-  tbody.innerHTML = '';
-  (cfg.freqTable || []).forEach((row, b) => {
-    const tr = document.createElement('tr');
-    const th = document.createElement('td');
-    th.textContent = `${b} ${BAND_NAMES[b] || ''}`;
-    tr.appendChild(th);
-    row.forEach((freq, c) => {
-      const td = document.createElement('td');
-      const input = document.createElement('input');
-      input.type = 'number';
-      input.id = `f_${b}_${c}`;
-      input.value = freq;
-      td.appendChild(input);
-      tr.appendChild(td);
-    });
-    tbody.appendChild(tr);
+  document.getElementById('apSsid').value    = cfg.apSsid;
+  document.getElementById('apPass').value    = cfg.apPass;
+  document.getElementById('apChannel').value = cfg.apChannel;
+  document.getElementById('clientSsid').value = cfg.wifiSsid;
+  document.getElementById('clientPass').value  = cfg.wifiPass;
+  setWifiMode(cfg.wifiMode, true);
+
+  document.getElementById('vtxProtocol').value = cfg.protocol;
+  renderFreqTable();
+}
+
+function updateChips() {
+  var mwMap = ['Off','14mW','25mW','99mW','200mW','400mW','601+'];
+  document.getElementById('chipBand').textContent    = BAND[cfg.band] || '?';
+  document.getElementById('chipChannel').textContent = cfg.channel + 1;
+  document.getElementById('chipPower').textContent   = mwMap[cfg.powerLevel] || '?';
+}
+
+async function postConfig() {
+  return fetch('/api/config', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      band:       cfg.band,
+      channel:    cfg.channel,
+      powerLevel: cfg.powerLevel,
+      wifiMode:   cfg.wifiMode,
+      wifiSsid:   cfg.wifiSsid,
+      wifiPass:   cfg.wifiPass,
+      apSsid:     cfg.apSsid,
+      apPass:     cfg.apPass,
+      apChannel:  cfg.apChannel,
+      protocol:   cfg.protocol,
+      freqTable:  cfg.freqTable,
+    }),
   });
 }
 
-async function saveConfig() {
-  const freqTable = [];
-  for (let b = 0; b < 5; b++) {
-    const row = [];
-    for (let c = 0; c < 8; c++) {
-      const el = document.getElementById(`f_${b}_${c}`);
-      row.push(el ? parseInt(el.value, 10) : 0);
-    }
-    freqTable.push(row);
-  }
+// ── Tabs ─────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(function(tab) {
+  tab.addEventListener('click', function() {
+    document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
+    document.querySelectorAll('.panel').forEach(function(p) { p.classList.remove('active'); });
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+  });
+});
 
-  const cfg = {
-    band:       parseInt(document.getElementById('band').value, 10),
-    channel:    parseInt(document.getElementById('channel').value, 10),
-    powerLevel: parseInt(document.getElementById('powerLevel').value, 10),
-    wifiSsid:   document.getElementById('wifiSsid').value,
-    wifiPass:   document.getElementById('wifiPass').value,
-    freqTable,
-    protocol:   'smartaudio',
-  };
-
-  const status = document.getElementById('status');
+// ── VTX Tab ───────────────────────────────────────────────────────
+async function applyVtxSettings() {
+  cfg.band       = parseInt(document.getElementById('vtxBand').value);
+  cfg.channel    = parseInt(document.getElementById('vtxChannel').value);
+  cfg.powerLevel = parseInt(document.getElementById('vtxPower').value);
+  updateChips();
+  var msg = document.getElementById('vtxMsg');
   try {
-    const res = await fetch('/api/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cfg),
-    });
-    if (res.ok) {
-      status.className = 'ok';
-      status.textContent = 'Saved. Device will restart.';
-    } else {
-      status.className = 'err';
-      status.textContent = `Error: ${res.status}`;
-    }
-  } catch (e) {
-    status.className = 'err';
-    status.textContent = `Network error: ${e.message}`;
+    var res = await postConfig();
+    showMsg(msg, res.ok ? 'ok' : 'err', res.ok ? 'Settings applied.' : 'Error: ' + res.status);
+  } catch (err) {
+    showMsg(msg, 'err', 'Network error');
   }
 }
 
+// ── WiFi Tab ──────────────────────────────────────────────────────
+function setWifiMode(mode, silent) {
+  cfg.wifiMode = mode;
+  var isAp = mode === 'ap';
+  document.getElementById('modeApBtn').classList.toggle('active', isAp);
+  document.getElementById('modeClientBtn').classList.toggle('active', !isAp);
+  document.getElementById('apSection').classList.toggle('hidden', !isAp);
+  document.getElementById('clientSection').classList.toggle('hidden', isAp);
+}
+
+async function saveWifiSettings() {
+  var isAp = cfg.wifiMode === 'ap';
+  if (isAp) {
+    cfg.apSsid    = document.getElementById('apSsid').value;
+    cfg.apPass    = document.getElementById('apPass').value;
+    cfg.apChannel = parseInt(document.getElementById('apChannel').value);
+  } else {
+    cfg.wifiSsid = document.getElementById('clientSsid').value;
+    cfg.wifiPass = document.getElementById('clientPass').value;
+  }
+  var msgEl = document.getElementById(isAp ? 'wifiMsg' : 'clientMsg');
+  try {
+    var res = await postConfig();
+    showMsg(msgEl, res.ok ? 'ok' : 'err',
+      res.ok ? 'Saved. Device will restart.' : 'Error: ' + res.status);
+  } catch (err) {
+    showMsg(msgEl, 'err', 'Network error');
+  }
+}
+
+async function scanNetworks() {
+  var list = document.getElementById('networkList');
+  list.innerHTML = '<div class="network-empty">Scanning…</div>';
+  try {
+    var res = await fetch('/api/scan');
+    var networks = await res.json();
+    renderNetworks(networks);
+  } catch (err) {
+    list.innerHTML = '<div class="network-empty">Scan failed.</div>';
+  }
+}
+
+function renderNetworks(networks) {
+  var list = document.getElementById('networkList');
+  if (!networks || !networks.length) {
+    list.innerHTML = '<div class="network-empty">No networks found.</div>';
+    return;
+  }
+  list.innerHTML = networks.map(function(n) {
+    var level = n.rssi >= -55 ? 4 : n.rssi >= -65 ? 3 : n.rssi >= -75 ? 2 : 1;
+    var bars = [1,2,3,4].map(function(i) {
+      return '<div class="signal-bar' + (i <= level ? ' on' : '') + '" style="height:' + (i*3+2) + 'px"></div>';
+    }).join('');
+    return '<div class="network-item" onclick="selectNetwork(\'' + esc(n.ssid) + '\')">'
+      + '<div class="network-info">'
+      + '<span class="network-name">' + esc(n.ssid) + '</span>'
+      + '<span class="network-sec">' + (n.secure ? 'WPA2' : 'Open') + '</span>'
+      + '</div>'
+      + '<div class="signal-bars">' + bars + '</div>'
+      + '</div>';
+  }).join('');
+}
+
+function selectNetwork(ssid) {
+  document.getElementById('clientSsid').value = ssid;
+  document.querySelectorAll('.network-item').forEach(function(el) {
+    el.classList.toggle('selected',
+      el.querySelector('.network-name').textContent === ssid);
+  });
+}
+
+function togglePassVis(id, btn) {
+  var input = document.getElementById(id);
+  if (input.type === 'password') { input.type = 'text';     btn.textContent = '🙈'; }
+  else                           { input.type = 'password'; btn.textContent = '👁'; }
+}
+
+// ── Config Tab ────────────────────────────────────────────────────
+function saveProtocol() {
+  cfg.protocol = document.getElementById('vtxProtocol').value;
+  postConfig().catch(function(){});
+}
+
+function renderFreqTable() {
+  var tbody = document.getElementById('freqTableBody');
+  var entries = [];
+  cfg.freqTable.forEach(function(bandFreqs, bi) {
+    bandFreqs.forEach(function(freq, ci) {
+      if (freq) entries.push({bi: bi, ci: ci, freq: freq});
+    });
+  });
+
+  // Sort A,B,E,F,R (indices 4,3,2,0,1)
+  var order = [4,3,2,0,1];
+  entries.sort(function(a, b) {
+    var d = order.indexOf(a.bi) - order.indexOf(b.bi);
+    return d !== 0 ? d : a.ci - b.ci;
+  });
+
+  var noEntries = document.getElementById('noEntries');
+  if (!entries.length) {
+    tbody.innerHTML = '';
+    noEntries.classList.remove('hidden');
+    return;
+  }
+  noEntries.classList.add('hidden');
+
+  tbody.innerHTML = entries.map(function(r) {
+    return '<tr>'
+      + '<td><span class="band-chip">' + BAND[r.bi] + '</span></td>'
+      + '<td>' + (r.ci + 1) + '</td>'
+      + '<td>' + r.freq + '</td>'
+      + '<td><div class="row-actions">'
+      + '<button class="icon-btn" onclick="showEditDialog(' + r.bi + ',' + r.ci + ')" title="Edit">✎</button>'
+      + '<button class="icon-btn danger" onclick="showDeleteDialog(' + r.bi + ',' + r.ci + ')" title="Delete">🗑</button>'
+      + '</div></td>'
+      + '</tr>';
+  }).join('');
+}
+
+// ── Add Dialog ────────────────────────────────────────────────────
+function showAddDialog() {
+  addCh = 1;
+  document.getElementById('addBand').value = '';
+  document.getElementById('addChannelVal').textContent = addCh;
+  document.getElementById('addFreq').value = '';
+  showModal('addModal');
+}
+
+function stepChannel(delta) {
+  addCh = Math.min(8, Math.max(1, addCh + delta));
+  document.getElementById('addChannelVal').textContent = addCh;
+}
+
+function confirmAdd() {
+  var bandVal = document.getElementById('addBand').value;
+  var freq    = parseInt(document.getElementById('addFreq').value);
+  if (bandVal === '') { alert('Please select a band.'); return; }
+  if (isNaN(freq) || freq < 5400 || freq > 6000) {
+    alert('Enter a valid frequency (5400–6000 MHz).');
+    return;
+  }
+  var bi = parseInt(bandVal);
+  var ci = addCh - 1;
+  cfg.freqTable[bi][ci] = freq;
+  renderFreqTable();
+  hideModal('addModal');
+  postConfig().catch(function(){});
+}
+
+// ── Edit Dialog ───────────────────────────────────────────────────
+function showEditDialog(bi, ci) {
+  editTarget = {bi: bi, ci: ci};
+  var freq = cfg.freqTable[bi][ci];
+  document.getElementById('editBandLabel').textContent    = BAND[bi];
+  document.getElementById('editChannelLabel').textContent = ci + 1;
+  document.getElementById('editFreq').value               = freq;
+  document.getElementById('editEntryChip').textContent    =
+    'Band ' + BAND[bi] + '  ·  Channel ' + (ci + 1) + '  ·  ' + freq + ' MHz';
+  showModal('editModal');
+}
+
+function confirmEdit() {
+  if (!editTarget) return;
+  var freq = parseInt(document.getElementById('editFreq').value);
+  if (isNaN(freq) || freq < 5400 || freq > 6000) {
+    alert('Enter a valid frequency (5400–6000 MHz).');
+    return;
+  }
+  cfg.freqTable[editTarget.bi][editTarget.ci] = freq;
+  renderFreqTable();
+  hideModal('editModal');
+  postConfig().catch(function(){});
+  editTarget = null;
+}
+
+// ── Delete Dialog ─────────────────────────────────────────────────
+function showDeleteDialog(bi, ci) {
+  deleteTarget = {bi: bi, ci: ci};
+  var freq = cfg.freqTable[bi][ci];
+  document.getElementById('deleteDesc').textContent =
+    'This will remove Band ' + BAND[bi] + ' / Channel ' + (ci + 1) + ' / ' + freq
+    + ' MHz from the VTX table. This action cannot be undone.';
+  showModal('deleteModal');
+}
+
+function confirmDelete() {
+  if (!deleteTarget) return;
+  cfg.freqTable[deleteTarget.bi][deleteTarget.ci] = 0;
+  renderFreqTable();
+  hideModal('deleteModal');
+  postConfig().catch(function(){});
+  deleteTarget = null;
+}
+
+// ── JSON Upload ───────────────────────────────────────────────────
+function uploadJson() {
+  document.getElementById('jsonUpload').click();
+}
+
+function handleJsonUpload(event) {
+  var file = event.target.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      var data = JSON.parse(e.target.result);
+      if (data.freqTable) {
+        cfg.freqTable = data.freqTable;
+        renderFreqTable();
+        postConfig().catch(function(){});
+      }
+    } catch (err) {
+      alert('Invalid JSON file.');
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+// ── Modals ────────────────────────────────────────────────────────
+function showModal(id) { document.getElementById(id).classList.remove('hidden'); }
+function hideModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+function overlayClick(event, id) {
+  if (event.target === event.currentTarget) hideModal(id);
+}
+
+// ── Helpers ───────────────────────────────────────────────────────
+function showMsg(el, type, text) {
+  el.className = 'status-msg ' + type;
+  el.textContent = text;
+  setTimeout(function() { el.className = 'status-msg'; }, 3000);
+}
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// ── Boot ─────────────────────────────────────────────────────────
 loadConfig();
