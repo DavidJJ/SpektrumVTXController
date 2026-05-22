@@ -87,6 +87,7 @@ void test_build_get_settings_frame_crc() {
     SmartAudio::buildGetSettingsFrame(frame, sizeof(frame));
     uint8_t expected = SmartAudio::crc8dvb(&frame[2], 2);  // over cmd + len
     TEST_ASSERT_EQUAL_HEX8(expected, frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(0x0B, frame[4]);  // known CRC8-DVB-S2 of {0x01, 0x00}
 }
 
 int main(int argc, char **argv) {
