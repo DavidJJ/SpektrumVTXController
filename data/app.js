@@ -146,7 +146,11 @@ async function applyVtxSettings() {
   updateChips();
   var msg = document.getElementById('vtxMsg');
   try {
-    var res = await postConfig();
+    var res = await fetch('/api/vtx', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ band: cfg.band, channel: cfg.channel, powerLevel: cfg.powerLevel }),
+    });
     showMsg(msg, res.ok ? 'ok' : 'err', res.ok ? 'Settings applied.' : 'Error: ' + res.status);
   } catch (err) {
     showMsg(msg, 'err', 'Network error');
@@ -175,7 +179,17 @@ async function saveWifiSettings() {
   }
   var msgEl = document.getElementById(isAp ? 'wifiMsg' : 'clientMsg');
   try {
-    var res = await postConfig();
+    var res = await fetch('/api/config', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        band: cfg.band, channel: cfg.channel, powerLevel: cfg.powerLevel,
+        wifiMode: cfg.wifiMode, wifiSsid: cfg.wifiSsid, wifiPass: cfg.wifiPass,
+        apSsid: cfg.apSsid, apPass: cfg.apPass, apChannel: cfg.apChannel,
+        protocol: cfg.protocol, freqTable: cfg.freqTable,
+        restart: true,
+      }),
+    });
     showMsg(msgEl, res.ok ? 'ok' : 'err',
       res.ok ? 'Saved. Device will restart.' : 'Error: ' + res.status);
   } catch (err) {
