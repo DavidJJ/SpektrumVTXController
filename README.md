@@ -1,37 +1,38 @@
 # SpektrumVTXController
 
-Translates Spektrum SRXL2 VTX control signals into SmartAudio commands, letting you control an analog FPV video transmitter directly from a Spektrum radio without proprietary hardware.
+Translates Spektrum SRXL2 VTX control signals into SmartAudio commands, letting you control an analog FPV video
+transmitter directly from a Spektrum radio without proprietary hardware.
 
-Channel, band, power level, and link status are shown on the onboard OLED. A Wi-Fi web UI lets you configure the frequency table, Wi-Fi credentials, and active channel/power.
+Channel, band, power level, and link status are shown on the onboard OLED. A Wi-Fi web UI lets you configure the
+frequency table, Wi-Fi credentials, and active channel/power.
 
 ## Hardware
 
-**MCU board:** ESP32-C3 supermini with 0.42" SSD1306 OLED — [AliExpress listing](https://www.aliexpress.us/item/3256807743067544.html)
-**Additional parts:**
-- ~100Ω resistor on the SmartAudio TX line (prevents bus contention on the half-duplex wire)
-- Short jumper wire to connect GPIO3 TX and RX pads together through the resistor
+**MCU board:** ESP32-C3 supermini with 0.42" SSD1306
+OLED — [AliExpress listing](https://www.aliexpress.us/item/3256807743067544.html)
 
 ### Pin Assignments
 
-| GPIO | Function |
-|------|----------|
-| 3 | SmartAudio TX/RX (half-duplex, 4800 baud) |
-| 4 | SRXL2 RX from Spektrum receiver (115200 baud) |
-| 5 | OLED SDA |
-| 6 | OLED SCL |
-| 8 | Blue LED (active low, built-in) |
-| 9 | Boot button (active low, built-in) |
+| GPIO | Function                                      |
+|------|-----------------------------------------------|
+| 3    | SmartAudio TX/RX (half-duplex, 4800 baud)     |
+| 4    | SRXL2 RX from Spektrum receiver (115200 baud) |
+| 5    | OLED SDA                                      |
+| 6    | OLED SCL                                      |
+| 8    | Blue LED (active low, built-in)               |
+| 9    | Boot button (active low, built-in)            |
 
 ### Wiring
 
 ```
-Spektrum receiver  ─── Signal ──► GPIO4  (SRXL2 in)
-
-GPIO3 ──┬──[100Ω]──► VTX SmartAudio pad
-        └──────────── VTX SmartAudio pad  (same pad, looped back for RX)
+Spektrum receiver  ── Signal ──► GPIO4   (SRXL2 in)
+GPIO3 ─────────────────────────► VTX SmartAudio pad
 ```
 
-Power the board and receiver from a common ground. The VTX can be powered separately.
+GPIO3 is a single half-duplex wire — connect it directly to the VTX SmartAudio pad with no resistor.
+The UART is configured with the same pin for TX and RX; loopback echo is handled in firmware.
+
+Connect ESP32 GND, receiver GND, and VTX GND together. The VTX can be powered separately.
 
 ## Build & Flash
 
@@ -52,7 +53,8 @@ platformio run
 platformio run --target upload
 ```
 
-If the upload fails, hold the **boot button (GPIO9)** while plugging in USB to force bootloader mode, then release once the upload starts.
+If the upload fails, hold the **boot button (GPIO9)** while plugging in USB to force bootloader mode, then release once
+the upload starts.
 
 ### Flash the web UI files
 
@@ -92,7 +94,8 @@ Open `http://<device-ip>/` in a browser.
 
 - **Active Channel** — set band (0–4), channel (0–7), and power level (0–6) manually
 - **Wi-Fi Credentials** — update SSID and password
-- **Frequency Table** — edit the full 5×8 MHz table; rows are bands (Fatshark / Race / E / B / A), columns are channels 1–8
+- **Frequency Table** — edit the full 5×8 MHz table; rows are bands (Fatshark / Race / E / B / A), columns are channels
+  1–8
 
 Clicking **Save & Restart** writes the config to flash and reboots the device.
 
@@ -100,25 +103,25 @@ Clicking **Save & Restart** writes the config to flash and reboots the device.
 
 Bands follow the Spektrum SRXL2 VTX packet convention:
 
-| Index | Band |
-|-------|------|
-| 0 | Fatshark |
-| 1 | Raceband |
-| 2 | E |
-| 3 | B |
-| 4 | A |
+| Index | Band     |
+|-------|----------|
+| 0     | Fatshark |
+| 1     | Raceband |
+| 2     | E        |
+| 3     | B        |
+| 4     | A        |
 
 Power levels follow the Spektrum power index:
 
-| Index | Range |
-|-------|-------|
-| 0 | Off |
-| 1 | 1–14 mW |
-| 2 | 15–25 mW |
-| 3 | 26–99 mW |
-| 4 | 100–299 mW |
-| 5 | 300–600 mW |
-| 6 | 601 mW+ |
+| Index | Range      |
+|-------|------------|
+| 0     | Off        |
+| 1     | 1–14 mW    |
+| 2     | 15–25 mW   |
+| 3     | 26–99 mW   |
+| 4     | 100–299 mW |
+| 5     | 300–600 mW |
+| 6     | 601 mW+    |
 
 ## License
 

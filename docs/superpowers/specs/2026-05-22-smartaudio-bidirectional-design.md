@@ -124,7 +124,7 @@ bool parseResponse(SaSettings& out);
 static size_t buildGetSettingsFrame(uint8_t* frame, size_t frameSize);
 ```
 
-Returns 4; fills `[0xAA][0x55][0x01][0x00][CRC]` (CRC over bytes 2–3).
+Returns 5; fills `[0xAA][0x55][0x01][0x00][CRC]` (CRC over bytes 2–3).
 
 ## Main Loop Changes
 

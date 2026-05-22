@@ -2,11 +2,13 @@
 
 ## Purpose
 
-Translate Spektrum SRXL2 VTX control signals into industry-standard VTX control protocols (SmartAudio, IRC Tramp, MSP), enabling Spektrum RC system users to control analog and digital video transmitters without proprietary hardware.
+Translate Spektrum SRXL2 VTX control signals into industry-standard VTX control protocols (SmartAudio, IRC Tramp, MSP),
+enabling Spektrum RC system users to control analog and digital video transmitters without proprietary hardware.
 
 ## Users
 
-Personal use by the author; released as open-source (AGPL-3.0) so the broader FPV community can build their own units. The builder and flasher is assumed to be technically capable (can wire a board, flash firmware, connect to a web UI).
+Personal use by the author; released as open-source (AGPL-3.0) so the broader FPV community can build their own units.
+The builder and flasher is assumed to be technically capable (can wire a board, flash firmware, connect to a web UI).
 
 ## Must Do (MVP)
 
@@ -14,9 +16,9 @@ Personal use by the author; released as open-source (AGPL-3.0) so the broader FP
 - Translate and output SmartAudio commands to a connected VTX via a second UART (GPIO3, half-duplex)
 - Display current channel, band, power level, and VTX link status on the 72×40 OLED
 - Serve a Wi-Fi web interface for:
-  - Configuring the full VTX channel frequency table
-  - Setting Wi-Fi credentials
-  - Setting current channel, band, and power level
+    - Configuring the full VTX channel frequency table
+    - Setting Wi-Fi credentials
+    - Setting the current channel, band, and power level
 - Persist all configuration across power cycles
 
 ## Planned (Post-MVP)
@@ -35,22 +37,22 @@ Personal use by the author; released as open-source (AGPL-3.0) so the broader FP
 ## Constraints
 
 - **Hardware:** ESP32-C3 "supermini" board with 0.42" SSD1306 OLED (AliExpress)
-  - OLED: 72×40, I2C, SDA=GPIO5, SCL=GPIO6, address 0x3C; framebuffer origin offset (28, 24)
-  - LED: GPIO8, active low
-  - Boot button: GPIO9, active low, pulled high externally
-  - Wi-Fi TX power must be reduced from default (~21 dBm) to ~13 dBm for stable connections
-  - GPIOs 11–17 reserved for internal SPI flash; not available for application use
-  - Strapping pins GPIO0 and GPIO2: usable but avoid signals that could be pulled low at boot
+    - OLED: 72×40, I2C, SDA=GPIO5, SCL=GPIO6, address 0x3C; framebuffer origin offset (28, 24)
+    - LED: GPIO8, active low
+    - Boot button: GPIO9, active low, pulled high externally
+    - Wi-Fi TX power must be reduced from default (~21 dBm) to ~13 dBm for stable connections
+    - GPIOs 11–17 reserved for internal SPI flash; not available for application use
+    - Strapping pins GPIO0 and GPIO2: usable but avoid signals that could be pulled low at boot
 - **Pin assignments:**
-  - SRXL2 input: GPIO4 (UART0, half-duplex single-wire, 115200 baud)
-  - VTX output: GPIO3 (UART1, half-duplex single-wire; baud varies by protocol)
-  - Half-duplex wiring requires ~100Ω series resistor on TX side to prevent bus contention
+    - SRXL2 input: GPIO4 (UART0, RX-only, 115200 baud) — single wire from Spektrum receiver
+    - VTX output: GPIO3 (UART1, same pin for TX and RX, baud varies by protocol) — single wire to VTX SmartAudio pad; no
+      external resistor needed
 - **License:** AGPL-3.0
 - **Language/toolchain:** C/Arduino via PlatformIO
 
 ## Success Criteria
 
-- Changing VTX channel from a Spektrum transmitter updates the VTX via SmartAudio with no manual intervention
+- Changing the VTX channel from a Spektrum transmitter updates the VTX via SmartAudio with no manual intervention
 - OLED accurately reflects the current channel/band/power and flags VTX communication loss
 - Web UI correctly persists channel table and Wi-Fi credentials across power cycles
 - Project is buildable and flashable by a technically capable third party following the README
@@ -77,12 +79,12 @@ Personal use by the author; released as open-source (AGPL-3.0) so the broader FP
 
 ### Protocols
 
-| Protocol | Direction | Physical layer | Baud |
-|----------|-----------|----------------|------|
-| SRXL2    | In        | Half-duplex single-wire UART (GPIO4) | 115200 |
-| SmartAudio | Out     | Half-duplex single-wire UART (GPIO3) | 4800 |
-| IRC Tramp (planned) | Out | Half-duplex single-wire UART (GPIO3) | 9600 |
-| MSP (planned) | Out  | Half-duplex single-wire UART (GPIO3) | configurable |
+| Protocol            | Direction | Physical layer                       | Baud         |
+|---------------------|-----------|--------------------------------------|--------------|
+| SRXL2               | In        | Half-duplex single-wire UART (GPIO4) | 115200       |
+| SmartAudio          | Out       | Half-duplex single-wire UART (GPIO3) | 4800         |
+| IRC Tramp (planned) | Out       | Half-duplex single-wire UART (GPIO3) | 9600         |
+| MSP (planned)       | Out       | Half-duplex single-wire UART (GPIO3) | configurable |
 
 - SRXL2 spec: https://github.com/spektrumrc/srxl2
 - SmartAudio, IRC Tramp, MSP: community-documented protocols
