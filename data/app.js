@@ -1,5 +1,32 @@
 const BAND_NAMES = ['Fatshark', 'Race', 'E', 'B', 'A'];
 
+// SSE — update VTX Status section on each push from device
+const es = new EventSource('/api/events');
+es.addEventListener('state', e => {
+  const s = JSON.parse(e.data);
+
+  document.getElementById('st-link').textContent =
+    s.vtxLinked ? 'OK' : '--';
+
+  document.getElementById('st-ver').textContent =
+    s.vtxSettingsValid
+      ? (s.vtxSaVersion === 21 ? 'SA V2.1' : 'SA V2')
+      : '--';
+
+  document.getElementById('st-freq').textContent =
+    s.vtxSettingsValid ? `${s.vtxFreqMhz} MHz` : '--';
+
+  document.getElementById('st-power').textContent =
+    s.vtxSettingsValid
+      ? (s.vtxSaVersion === 21
+          ? `${s.vtxPowerIndex} (${s.vtxPowerDbm} dBm)`
+          : String(s.vtxPowerIndex))
+      : '--';
+
+  document.getElementById('st-srxl').textContent =
+    s.srxlActive ? 'OK' : '--';
+});
+
 async function loadConfig() {
   const res = await fetch('/api/config');
   const cfg = await res.json();
