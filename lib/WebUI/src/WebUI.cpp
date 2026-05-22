@@ -2,11 +2,15 @@
 #include <ESPAsyncWebServer.h>
 #include <LittleFS.h>
 #include <ArduinoJson.h>
+#include <WiFi.h>
 
 static AsyncWebServer    server(80);
 static AsyncEventSource  sEvents("/api/events");
 static bool              sRestartPending = false;
 static const VtxState*  sVtxState = nullptr;
+
+static volatile bool  sVtxCmdPending = false;
+static VtxCmd         sVtxCmd        = {};
 
 static String serializeState(const VtxState& s) {
     JsonDocument doc;
@@ -32,6 +36,7 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
 
     server.serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
 
+    // ── GET /api/config ──────────────────────────────────────────────
     server.on("/api/config", HTTP_GET, [cfg](AsyncWebServerRequest* req) {
         JsonDocument doc;
         cfg->toJson(doc);
@@ -40,6 +45,8 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
         req->send(200, "application/json", body);
     });
 
+    // ── POST /api/config — saves all non-VTX settings ────────────────
+    // Caller sets "restart":true when WiFi settings changed.
     server.on("/api/config", HTTP_POST,
         [](AsyncWebServerRequest* req) {},
         nullptr,
@@ -50,18 +57,94 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
                 return;
             }
             JsonDocument doc;
-            const DeserializationError err = deserializeJson(doc, data, len);
-            if (err) {
+            if (deserializeJson(doc, data, len)) {
                 req->send(400, "application/json", "{\"error\":\"invalid JSON\"}");
                 return;
             }
+            const bool wantRestart = doc["restart"] | false;
             cfg->fromJson(doc);
             store->save(*cfg);
-            sRestartPending = true;
+            if (wantRestart) sRestartPending = true;
             req->send(200, "application/json", "{\"ok\":true}");
         }
     );
 
+    // ── POST /api/vtx — applies VTX settings immediately (no reboot) ─
+    server.on("/api/vtx", HTTP_POST,
+        [](AsyncWebServerRequest* req) {},
+        nullptr,
+        [cfg, store](AsyncWebServerRequest* req, uint8_t* data,
+                     size_t len, size_t index, size_t total) {
+            if (index + len < total) {
+                req->send(400, "application/json", "{\"error\":\"chunked body unsupported\"}");
+                return;
+            }
+            JsonDocument doc;
+            if (deserializeJson(doc, data, len)) {
+                req->send(400, "application/json", "{\"error\":\"invalid JSON\"}");
+                return;
+            }
+
+            const uint8_t band  = doc["band"]       | cfg->band;
+            const uint8_t ch    = doc["channel"]     | cfg->channel;
+            const uint8_t power = doc["powerLevel"]  | cfg->powerLevel;
+
+            if (band >= VTX_NUM_BANDS || ch >= VTX_NUM_CHANNELS || power > 6) {
+                req->send(400, "application/json", "{\"error\":\"out of range\"}");
+                return;
+            }
+
+            cfg->band       = band;
+            cfg->channel    = ch;
+            cfg->powerLevel = power;
+            store->save(*cfg);
+
+            sVtxCmd = {band, ch, power};
+            sVtxCmdPending = true;
+
+            req->send(200, "application/json", "{\"ok\":true}");
+        }
+    );
+
+    // ── GET /api/scan — WiFi network scan ────────────────────────────
+    server.on("/api/scan", HTTP_GET, [](AsyncWebServerRequest* req) {
+        // AP_STA allows scanning while AP is running
+        const wifi_mode_t prevMode = WiFi.getMode();
+        if (prevMode == WIFI_AP) WiFi.mode(WIFI_AP_STA);
+
+        const int n = WiFi.scanNetworks(false, false);
+
+        if (prevMode == WIFI_AP) WiFi.mode(WIFI_AP);
+
+        JsonDocument doc;
+        JsonArray arr = doc.to<JsonArray>();
+
+        for (int i = 0; i < n && i < 20; i++) {
+            JsonObject net = arr.add<JsonObject>();
+            net["ssid"]  = WiFi.SSID(i);
+            net["rssi"]  = WiFi.RSSI(i);
+            net["secure"] = (WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
+
+            const char* auth = "Open";
+            switch (WiFi.encryptionType(i)) {
+                case WIFI_AUTH_WEP:           auth = "WEP";     break;
+                case WIFI_AUTH_WPA_PSK:       auth = "WPA";     break;
+                case WIFI_AUTH_WPA2_PSK:      auth = "WPA2";    break;
+                case WIFI_AUTH_WPA_WPA2_PSK:  auth = "WPA2";    break;
+                case WIFI_AUTH_WPA3_PSK:      auth = "WPA3";    break;
+                case WIFI_AUTH_WPA2_WPA3_PSK: auth = "WPA2/3";  break;
+                default: break;
+            }
+            net["authMode"] = auth;
+        }
+        WiFi.scanDelete();
+
+        String body;
+        serializeJson(doc, body);
+        req->send(200, "application/json", body);
+    });
+
+    // ── SSE ──────────────────────────────────────────────────────────
     sEvents.onConnect([](AsyncEventSourceClient* client) {
         if (sVtxState) {
             client->send(serializeState(*sVtxState).c_str(), "state", millis());
@@ -81,3 +164,10 @@ void WebUI::pushState(const VtxState& state) {
 }
 
 bool WebUI::restartPending() const { return sRestartPending; }
+
+bool WebUI::pollVtxCmd(VtxCmd& out) {
+    if (!sVtxCmdPending) return false;
+    out = sVtxCmd;
+    sVtxCmdPending = false;
+    return true;
+}

@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <string.h>
 #include "pins.h"
 #include "vtx_state.h"
 #include "Display.h"
@@ -58,7 +59,10 @@ void setup() {
     state.activeFreqMhz = config.freqTable[config.band][config.channel];
 
     display.showMessage("Starting WiFi...", config.wifiSsid);
-    const bool sta = wifi.begin(config.wifiSsid, config.wifiPass);
+    const bool forceAp = (strcmp(config.wifiMode, "client") != 0);
+    const bool sta = wifi.begin(config.wifiSsid, config.wifiPass,
+                                config.apSsid,   config.apPass, config.apChannel,
+                                forceAp);
 
     Serial.printf("IP: %s  mode: %s\n", wifi.localIp(), sta ? "STA" : "AP");
     display.showWifiInfo(wifi.ssid(), wifi.localIp());
@@ -119,6 +123,27 @@ void loop() {
             applySettings(state, s);
             delay(50);
             if (smartaudio.setPower(pkt.power, s)) {
+                applySettings(state, s);
+                state.vtxLastRxMs = millis();
+            }
+        }
+    }
+
+    // Apply VTX settings submitted from the web UI
+    VtxCmd webCmd{};
+    if (web_ui.pollVtxCmd(webCmd)) {
+        const uint8_t b = webCmd.band    < VTX_NUM_BANDS    ? webCmd.band    : 0;
+        const uint8_t c = webCmd.channel < VTX_NUM_CHANNELS ? webCmd.channel : 0;
+        const uint16_t freq = config.freqTable[b][c];
+        state.srxlBand      = b;
+        state.srxlChannel   = c;
+        state.powerLevel    = webCmd.powerLevel;
+        state.activeFreqMhz = freq;
+        SaSettings s{};
+        if (smartaudio.setFrequency(freq, s)) {
+            applySettings(state, s);
+            delay(50);
+            if (smartaudio.setPower(webCmd.powerLevel, s)) {
                 applySettings(state, s);
                 state.vtxLastRxMs = millis();
             }

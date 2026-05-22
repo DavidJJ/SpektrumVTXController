@@ -8,13 +8,17 @@
 #define VTX_NUM_CHANNELS 8
 
 struct VtxConfig {
-    char     wifiSsid[64];
-    char     wifiPass[64];
-    uint8_t  band;        // Active band (Spektrum index 0-4)
-    uint8_t  channel;     // Active channel (0-7)
-    uint8_t  powerLevel;  // Active power (Spektrum index 0-6)
+    char     wifiMode[8];  // "ap" or "client"
+    char     wifiSsid[64]; // Client mode: network SSID
+    char     wifiPass[64]; // Client mode: password
+    char     apSsid[64];   // AP mode: broadcast SSID
+    char     apPass[64];   // AP mode: password (empty = open)
+    uint8_t  apChannel;    // AP mode: WiFi channel (1–13)
+    uint8_t  band;         // Active band (Spektrum index 0-4)
+    uint8_t  channel;      // Active channel (0-7)
+    uint8_t  powerLevel;   // Active power (Spektrum index 0-6)
     uint16_t freqTable[VTX_NUM_BANDS][VTX_NUM_CHANNELS]; // MHz
-    char     protocol[16]; // "smartaudio" (future: "tramp", "msp")
+    char     protocol[16]; // "smartaudio" | "tramp" | "hdzero"
 
     void loadDefaults();
     bool toJson(JsonDocument& doc) const;

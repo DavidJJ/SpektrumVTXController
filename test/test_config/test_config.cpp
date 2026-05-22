@@ -70,6 +70,35 @@ void test_json_roundtrip_wifi_credentials() {
     TEST_ASSERT_EQUAL_STRING("secret123", restored.wifiPass);
 }
 
+void test_default_ap_ssid_set() {
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    TEST_ASSERT_EQUAL_STRING("ap", cfg.wifiMode);
+    TEST_ASSERT_GREATER_THAN(0, (int)strlen(cfg.apSsid));
+    TEST_ASSERT_EQUAL_UINT8(3, cfg.apChannel);
+}
+
+void test_json_roundtrip_ap_settings() {
+    VtxConfig original;
+    original.loadDefaults();
+    strncpy(original.apSsid, "MyVTX",     sizeof(original.apSsid));
+    strncpy(original.apPass, "flying123", sizeof(original.apPass));
+    original.apChannel = 6;
+    strncpy(original.wifiMode, "client",  sizeof(original.wifiMode));
+
+    JsonDocument doc;
+    original.toJson(doc);
+
+    VtxConfig restored;
+    restored.loadDefaults();
+    restored.fromJson(doc);
+
+    TEST_ASSERT_EQUAL_STRING("MyVTX",     restored.apSsid);
+    TEST_ASSERT_EQUAL_STRING("flying123", restored.apPass);
+    TEST_ASSERT_EQUAL_UINT8(6,            restored.apChannel);
+    TEST_ASSERT_EQUAL_STRING("client",    restored.wifiMode);
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_default_config_band_in_range);
@@ -78,5 +107,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_json_roundtrip_band_channel);
     RUN_TEST(test_json_roundtrip_freq_table);
     RUN_TEST(test_json_roundtrip_wifi_credentials);
+    RUN_TEST(test_default_ap_ssid_set);
+    RUN_TEST(test_json_roundtrip_ap_settings);
     return UNITY_END();
 }

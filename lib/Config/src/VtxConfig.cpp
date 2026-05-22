@@ -13,7 +13,10 @@ static const uint16_t DEFAULT_FREQS[VTX_NUM_BANDS][VTX_NUM_CHANNELS] = {
 
 void VtxConfig::loadDefaults() {
     memset(this, 0, sizeof(VtxConfig));
-    strncpy(protocol, "smartaudio", sizeof(protocol));
+    strncpy(wifiMode,  "ap",                  sizeof(wifiMode)  - 1);
+    strncpy(apSsid,    "VTXController-Setup", sizeof(apSsid)    - 1);
+    apChannel  = 3;
+    strncpy(protocol, "smartaudio", sizeof(protocol) - 1);
     band       = 1; // Raceband
     channel    = 0; // Channel 1
     powerLevel = 3; // 26-99 mW
@@ -21,8 +24,12 @@ void VtxConfig::loadDefaults() {
 }
 
 bool VtxConfig::toJson(JsonDocument& doc) const {
+    doc["wifiMode"]   = wifiMode;
     doc["wifiSsid"]   = wifiSsid;
     doc["wifiPass"]   = wifiPass;
+    doc["apSsid"]     = apSsid;
+    doc["apPass"]     = apPass;
+    doc["apChannel"]  = apChannel;
     doc["band"]       = band;
     doc["channel"]    = channel;
     doc["powerLevel"] = powerLevel;
@@ -39,10 +46,20 @@ bool VtxConfig::toJson(JsonDocument& doc) const {
 }
 
 bool VtxConfig::fromJson(const JsonDocument& doc) {
+    if (doc["wifiMode"].is<const char*>())
+        strncpy(wifiMode, doc["wifiMode"], sizeof(wifiMode) - 1);
     if (doc["wifiSsid"].is<const char*>())
         strncpy(wifiSsid, doc["wifiSsid"], sizeof(wifiSsid) - 1);
     if (doc["wifiPass"].is<const char*>())
         strncpy(wifiPass, doc["wifiPass"], sizeof(wifiPass) - 1);
+    if (doc["apSsid"].is<const char*>())
+        strncpy(apSsid, doc["apSsid"], sizeof(apSsid) - 1);
+    if (doc["apPass"].is<const char*>())
+        strncpy(apPass, doc["apPass"], sizeof(apPass) - 1);
+    if (doc["apChannel"].is<uint8_t>()) {
+        const uint8_t v = doc["apChannel"];
+        if (v >= 1 && v <= 13) apChannel = v;
+    }
     if (doc["band"].is<uint8_t>()) {
         const uint8_t v = doc["band"];
         if (v < VTX_NUM_BANDS) band = v;
