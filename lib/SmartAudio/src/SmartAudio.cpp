@@ -1,11 +1,5 @@
 #include "SmartAudio.h"
 
-#ifndef UNIT_TEST
-#include <Arduino.h>
-#include "pins.h"
-static HardwareSerial saSerial(1);
-#endif
-
 uint8_t SmartAudio::crc8dvb(const uint8_t* data, size_t len) {
     uint8_t crc = 0;
     for (size_t i = 0; i < len; i++) {
@@ -70,47 +64,94 @@ bool SmartAudio::parseSettingsBuffer(const uint8_t* buf, size_t bufLen, SaSettin
 }
 
 #ifndef UNIT_TEST
+#include <Arduino.h>
+#include "pins.h"
+static HardwareSerial saSerial(1);
+
 void SmartAudio::begin() {
     saSerial.begin(4800, SERIAL_8N1, PIN_SMARTAUDIO, PIN_SMARTAUDIO);
 }
 
-bool SmartAudio::sendAndWaitResponse(const uint8_t* frame, size_t len) {
-    while (saSerial.available()) saSerial.read();
-
+void SmartAudio::sendFrame(const uint8_t* frame, size_t len) {
+    while (saSerial.available()) saSerial.read();  // discard any stale bytes
     saSerial.write(frame, len);
     saSerial.flush();
 
+    // Discard loopback echo — at 4800 baud a 7-byte frame takes ~15 ms; 50 ms is generous
     uint32_t start = millis();
-    size_t   discarded = 0;
+    size_t discarded = 0;
     while (discarded < len) {
         if (saSerial.available()) {
             saSerial.read();
             discarded++;
         }
-        // At 4800 baud a 7-byte frame takes ~15ms; 50ms is a generous safety
-        // budget for the loopback echo to arrive after flush().
         if (millis() - start > 50) break;
     }
+}
 
-    start = millis();
-    while (!saSerial.available()) {
-        if (millis() - start > SA_RESPONSE_TIMEOUT_MS) return false;
+bool SmartAudio::parseResponse(SaSettings& out) {
+    const uint32_t deadline = millis() + SA_RESPONSE_TIMEOUT_MS;
+
+    // Find 0xAA 0x55 preamble
+    bool found_aa = false;
+    while (millis() < deadline) {
+        if (!saSerial.available()) continue;
+        const uint8_t b = saSerial.read();
+        if (!found_aa) {
+            found_aa = (b == 0xAA);
+        } else if (b == 0x55) {
+            break;
+        } else {
+            found_aa = (b == 0xAA);
+        }
     }
-    // VTX response bytes remain in FIFO; pre-flush at next call start handles them
-    return true;
+    if (!found_aa) return false;
+
+    // Read RESP_CMD + LEN
+    uint8_t buf[9];
+    for (int i = 0; i < 2; i++) {
+        while (!saSerial.available()) {
+            if (millis() >= deadline) return false;
+        }
+        buf[i] = saSerial.read();
+    }
+
+    const uint8_t payload_len = buf[1];
+    if (payload_len != 5 && payload_len != 6) return false;
+
+    // Read payload + CRC
+    const uint8_t total = payload_len + 3;  // RESP_CMD + LEN + payload + CRC
+    for (uint8_t i = 2; i < total; i++) {
+        while (!saSerial.available()) {
+            if (millis() >= deadline) return false;
+        }
+        buf[i] = saSerial.read();
+    }
+
+    return SmartAudio::parseSettingsBuffer(buf, total, out);
 }
 
-bool SmartAudio::setFrequency(uint16_t freqMhz) {
+bool SmartAudio::getSettings(SaSettings& out) {
     uint8_t frame[8];
-    const size_t len = SmartAudio::buildSetFreqFrame(frame, sizeof(frame), freqMhz);
+    const size_t len = buildGetSettingsFrame(frame, sizeof(frame));
     if (len == 0) return false;
-    return sendAndWaitResponse(frame, len);
+    sendFrame(frame, len);
+    return parseResponse(out);
 }
 
-bool SmartAudio::setPower(uint8_t powerIndex) {
+bool SmartAudio::setFrequency(uint16_t freqMhz, SaSettings& out) {
     uint8_t frame[8];
-    const size_t len = SmartAudio::buildSetPowerFrame(frame, sizeof(frame), powerIndex);
+    const size_t len = buildSetFreqFrame(frame, sizeof(frame), freqMhz);
     if (len == 0) return false;
-    return sendAndWaitResponse(frame, len);
+    sendFrame(frame, len);
+    return parseResponse(out);
+}
+
+bool SmartAudio::setPower(uint8_t powerIndex, SaSettings& out) {
+    uint8_t frame[8];
+    const size_t len = buildSetPowerFrame(frame, sizeof(frame), powerIndex);
+    if (len == 0) return false;
+    sendFrame(frame, len);
+    return parseResponse(out);
 }
 #endif
