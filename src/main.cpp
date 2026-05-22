@@ -91,7 +91,13 @@ void loop() {
     }
 
     VtxPacket pkt{};
-    if (srxl2.poll(&pkt)) {
+    const bool gotVtx = srxl2.poll(&pkt);
+    // Respond to telemetry poll before doing anything that might add latency
+    if (srxl2.telemPending()) {
+        srxl2.sendTelemetry(state.srxlBand, state.srxlChannel,
+                            state.pitMode ? 1 : 0, state.powerLevel, 0);
+    }
+    if (gotVtx) {
         state.srxlBand     = pkt.band;
         state.srxlChannel  = pkt.channel;
         state.powerLevel   = pkt.power;
