@@ -22,7 +22,7 @@ struct VtxConfig {
     uint8_t  apChannel;    // AP mode: WiFi channel (1–13)
     uint8_t  band;         // Active band (Spektrum index 0-4)
     uint8_t  channel;      // Active channel (0-7)
-    uint8_t  powerLevel;   // Active power (Spektrum index 0-6)
+    uint8_t  powerLevel;   // Active power (Spektrum index 0-7)
     uint16_t freqTable[VTX_NUM_BANDS][VTX_NUM_CHANNELS]; // MHz
     char     protocol[16]; // "smartaudio" | "tramp" | "hdzero"
     PowerMapEntry vtxPowerMap[VTX_POWER_LEVELS];

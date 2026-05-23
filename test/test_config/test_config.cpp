@@ -144,6 +144,35 @@ void test_json_roundtrip_power_map() {
     TEST_ASSERT_EQUAL_STRING("",    restored.vtxPowerMap[7].outputLabel);
 }
 
+void test_fromJson_truncated_power_map_zeroes_missing_entries() {
+    // Simulate a config JSON with only 3 vtxPowerMap entries
+    // (e.g. from a firmware downgrade or partial write)
+    JsonDocument doc;
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    cfg.toJson(doc);
+
+    // Trim the vtxPowerMap array in the doc to 3 entries
+    JsonArray pmap = doc["vtxPowerMap"].as<JsonArray>();
+    while (pmap.size() > 3) {
+        pmap.remove(pmap.size() - 1);
+    }
+
+    VtxConfig restored;
+    restored.loadDefaults();
+    TEST_ASSERT_TRUE(restored.fromJson(doc));
+
+    // First 3 entries come from the truncated JSON
+    TEST_ASSERT_EQUAL_UINT16(0, restored.vtxPowerMap[0].outputValue);
+    TEST_ASSERT_EQUAL_STRING("Off", restored.vtxPowerMap[0].outputLabel);
+    // Entries 3–7 must be zeroed (not stale defaults) because memset clears
+    // the whole array before the partial deserialization
+    TEST_ASSERT_EQUAL_UINT16(0, restored.vtxPowerMap[3].outputValue);
+    TEST_ASSERT_EQUAL_STRING("", restored.vtxPowerMap[3].outputLabel);
+    TEST_ASSERT_EQUAL_UINT16(0, restored.vtxPowerMap[7].outputValue);
+    TEST_ASSERT_EQUAL_STRING("", restored.vtxPowerMap[7].outputLabel);
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_default_config_band_in_range);
@@ -157,5 +186,6 @@ int main(int argc, char **argv) {
     RUN_TEST(test_default_power_map_entry_count);
     RUN_TEST(test_default_power_map_labels);
     RUN_TEST(test_json_roundtrip_power_map);
+    RUN_TEST(test_fromJson_truncated_power_map_zeroes_missing_entries);
     return UNITY_END();
 }

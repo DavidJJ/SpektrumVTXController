@@ -89,7 +89,7 @@ bool VtxConfig::fromJson(const JsonDocument& doc) {
     }
     if (doc["powerLevel"].is<uint8_t>()) {
         const uint8_t v = doc["powerLevel"];
-        if (v <= 6) powerLevel = v;
+        if (v < VTX_POWER_LEVELS) powerLevel = v;
     }
     if (doc["protocol"].is<const char*>())
         strncpy(protocol, doc["protocol"], sizeof(protocol) - 1);
