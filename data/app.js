@@ -68,12 +68,12 @@ es.addEventListener('state', function(e) {
   }
 
   if (s.vtxSettingsValid) {
-    var ver = s.vtxSaVersion === 21 ? 'SA V2.1' : 'SA V2';
+    var ver = s.vtxProtocolVersion === 21 ? 'SA V2.1' : 'SA V2';
     stSub.textContent = ver;
     document.getElementById('vtxBadge').textContent = ver;
     document.getElementById('st-freq').textContent  = s.vtxFreqMhz + ' MHz';
     document.getElementById('st-power').textContent =
-      s.vtxSaVersion === 21
+      s.vtxProtocolVersion === 21
         ? s.vtxPowerIndex + ' (' + s.vtxPowerDbm + ' dBm)'
         : String(s.vtxPowerIndex);
   } else {

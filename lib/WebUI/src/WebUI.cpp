@@ -14,14 +14,13 @@ static VtxCmd         sVtxCmd        = {};
 
 static String serializeState(const VtxState& s) {
     JsonDocument doc;
-    doc["vtxLinked"]        = s.vtxLinked;
-    doc["vtxSettingsValid"] = s.vtxSettingsValid;
-    doc["vtxSaVersion"]     = s.vtxSaVersion;
-    doc["vtxFreqMhz"]       = s.vtxFreqMhz;
-    doc["vtxPowerIndex"]    = s.vtxPowerIndex;
-    doc["vtxPowerDbm"]      = s.vtxPowerDbm;
-    doc["vtxOpMode"]        = s.vtxOpMode;
-    doc["srxlActive"]       = s.srxlActive;
+    doc["vtxLinked"]          = s.vtxLinked;
+    doc["vtxSettingsValid"]   = s.vtxSettingsValid;
+    doc["vtxProtocolVersion"] = s.vtxProtocolVersion;
+    doc["vtxFreqMhz"]         = s.vtxFreqMhz;
+    doc["vtxPowerIndex"]      = s.vtxPowerIndex;
+    doc["vtxPowerDbm"]        = s.vtxPowerDbm;
+    doc["srxlActive"]         = s.srxlActive;
     String body;
     serializeJson(doc, body);
     return body;
