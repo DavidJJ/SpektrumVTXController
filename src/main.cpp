@@ -8,7 +8,11 @@
 #include "WiFiMgr.h"
 #include "WebUI.h"
 #include "Srxl2.h"
+#include "VtxProtocol.h"
 #include "SmartAudio.h"
+#include "IrcTramp.h"
+#include "OpenVtx.h"
+#include "HdZero.h"
 
 Display     display;
 VtxConfig   config;
@@ -16,7 +20,13 @@ ConfigStore store;
 WiFiMgr     wifi;
 WebUI       web_ui;
 Srxl2       srxl2;
-SmartAudio  smartaudio;
+
+static SmartAudio saDriver;
+static IrcTramp   trampDriver;
+static OpenVtx    openVtxDriver;
+static HdZero     hdZeroDriver;
+
+static VtxProtocol* vtx = &saDriver;
 
 VtxState state = {};
 
@@ -29,16 +39,16 @@ static constexpr uint32_t BUTTON_DEBOUNCE_MS   = 50;
 enum DisplayMode { MODE_WIFI, MODE_VTX };
 static DisplayMode displayMode   = MODE_WIFI;
 static uint32_t    bootWifiEndMs = 0;
-static bool        lastBtnState  = true;   // HIGH = not pressed
+static bool        lastBtnState  = true;
 static uint32_t    lastBtnChange = 0;
 
-static void applySettings(VtxState& s, const SaSettings& sa) {
-    s.vtxSettingsValid = true;
-    s.vtxSaVersion     = sa.saVersion;
-    s.vtxFreqMhz       = sa.freqMhz;
-    s.vtxPowerIndex    = sa.powerIndex;
-    s.vtxPowerDbm      = sa.powerDbm;
-    s.vtxOpMode        = sa.opMode;
+static void applySettings(VtxState& s, const VtxStatus& v) {
+    s.vtxSettingsValid   = true;
+    s.vtxProtocolVersion = v.protocolVersion;
+    s.vtxFreqMhz         = v.freqMhz;
+    s.vtxPowerIndex      = v.powerIndex;
+    s.vtxPowerDbm        = v.powerDbm;
+    s.pitMode            = v.pitMode;
 }
 
 void setup() {
@@ -52,6 +62,10 @@ void setup() {
 
     store.begin();
     store.load(config);
+
+    if      (strcmp(config.protocol, "tramp")   == 0) vtx = &trampDriver;
+    else if (strcmp(config.protocol, "openvtx") == 0) vtx = &openVtxDriver;
+    else if (strcmp(config.protocol, "hdzero")  == 0) vtx = &hdZeroDriver;
 
     state.srxlBand      = config.band;
     state.srxlChannel   = config.channel;
@@ -70,13 +84,12 @@ void setup() {
     web_ui.begin(&config, &store, &state);
 
     srxl2.begin();
-    smartaudio.begin();
+    vtx->begin();
 
-    // Probe VTX for initial state — up to 3 attempts
     for (int i = 0; i < 3 && !state.vtxSettingsValid; i++) {
-        SaSettings s{};
-        if (smartaudio.getSettings(s)) {
-            applySettings(state, s);
+        VtxStatus vs{};
+        if (vtx->getSettings(vs)) {
+            applySettings(state, vs);
             state.vtxLastRxMs = millis();
         } else if (i < 2) {
             delay(200);
@@ -96,7 +109,6 @@ void loop() {
 
     VtxPacket pkt{};
     const bool gotVtx = srxl2.poll(&pkt);
-    // Respond to telemetry poll before doing anything that might add latency
     if (srxl2.telemPending()) {
         srxl2.sendTelemetry(state.srxlBand, state.srxlChannel,
                             state.pitMode ? 1 : 0, state.powerLevel, 0);
@@ -118,9 +130,9 @@ void loop() {
         const uint16_t freq = config.freqTable[b][c];
         state.activeFreqMhz = freq;
 
-        SaSettings s{};
-        if (smartaudio.setFrequency(freq, s)) {
-            applySettings(state, s);
+        VtxStatus vs{};
+        if (vtx->setFrequency(freq, vs)) {
+            applySettings(state, vs);
             delay(50);
             const uint8_t saIdx = (pkt.power < VTX_POWER_LEVELS)
                                   ? static_cast<uint8_t>(
@@ -128,14 +140,16 @@ void loop() {
                                         ? 255u
                                         : config.vtxPowerMap[pkt.power].outputValue)
                                   : 0;
-            if (smartaudio.setPower(saIdx, s)) {
-                applySettings(state, s);
+            if (vtx->setPower(saIdx, vs)) {
+                applySettings(state, vs);
                 state.vtxLastRxMs = millis();
+            }
+            if (vtx->setPitMode(pkt.pit, vs)) {
+                applySettings(state, vs);
             }
         }
     }
 
-    // Apply VTX settings submitted from the web UI
     VtxCmd webCmd{};
     if (web_ui.pollVtxCmd(webCmd)) {
         const uint8_t b = webCmd.band    < VTX_NUM_BANDS    ? webCmd.band    : 0;
@@ -145,9 +159,9 @@ void loop() {
         state.srxlChannel   = c;
         state.powerLevel    = webCmd.powerLevel;
         state.activeFreqMhz = freq;
-        SaSettings s{};
-        if (smartaudio.setFrequency(freq, s)) {
-            applySettings(state, s);
+        VtxStatus vs{};
+        if (vtx->setFrequency(freq, vs)) {
+            applySettings(state, vs);
             delay(50);
             const uint8_t saIdx = (webCmd.powerLevel < VTX_POWER_LEVELS)
                                   ? static_cast<uint8_t>(
@@ -155,8 +169,8 @@ void loop() {
                                         ? 255u
                                         : config.vtxPowerMap[webCmd.powerLevel].outputValue)
                                   : 0;
-            if (smartaudio.setPower(saIdx, s)) {
-                applySettings(state, s);
+            if (vtx->setPower(saIdx, vs)) {
+                applySettings(state, vs);
                 state.vtxLastRxMs = millis();
             }
         }
@@ -164,18 +178,16 @@ void loop() {
 
     const uint32_t now = millis();
 
-    // Button debounce — toggle display mode on falling edge
     const bool btnState = (digitalRead(PIN_BUTTON) == HIGH);
     if (btnState != lastBtnState && (now - lastBtnChange) > BUTTON_DEBOUNCE_MS) {
         lastBtnChange = now;
         lastBtnState  = btnState;
-        if (!btnState) {  // falling edge = press
+        if (!btnState) {
             displayMode   = (displayMode == MODE_VTX) ? MODE_WIFI : MODE_VTX;
-            bootWifiEndMs = 0;  // cancel boot auto-switch
+            bootWifiEndMs = 0;
         }
     }
 
-    // Auto-switch from WiFi info to VTX status after boot
     if (bootWifiEndMs && now >= bootWifiEndMs) {
         displayMode   = MODE_VTX;
         bootWifiEndMs = 0;
@@ -184,7 +196,6 @@ void loop() {
     if (state.srxlActive && now - state.srxlLastRxMs > LINK_TIMEOUT_MS)
         state.srxlActive = false;
 
-    // vtxLinked is derived — true only when we have valid settings within timeout
     state.vtxLinked = state.vtxSettingsValid &&
                       (now - state.vtxLastRxMs <= LINK_TIMEOUT_MS);
 
@@ -200,7 +211,6 @@ void loop() {
         digitalWrite(PIN_LED, state.srxlActive ? LOW : HIGH);
     }
 
-    // Push state to SSE clients whenever anything changes
     static VtxState last_pushed = {};
     if (memcmp(&state, &last_pushed, sizeof(VtxState)) != 0) {
         web_ui.pushState(state);
