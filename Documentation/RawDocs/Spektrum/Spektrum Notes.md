@@ -1,4 +1,4 @@
-Example (non functioning) code for spektrum SRXL2 can be found at:
+Example (non-functioning) code for spektrum SRXL2 can be found at:
 https://github.com/SpektrumRC/SRXL2
 
 Spektrum VTX control values:

@@ -213,20 +213,9 @@
       <div class="card">
         <div class="card-header-row">
           <div class="section-label">VTX TABLE</div>
-          <div class="card-header-actions">
-            <button class="btn-ghost" onclick="uploadJson()">⬆ Upload JSON</button>
-            <button class="btn-accent-sm" onclick="showAddDialog()">+ Add</button>
-          </div>
+          <button class="btn-ghost" onclick="uploadJson()">⬆ Upload JSON</button>
         </div>
-        <table class="freq-table">
-          <thead>
-            <tr>
-              <th>BAND</th><th>CH</th><th>FREQ (MHz)</th><th></th>
-            </tr>
-          </thead>
-          <tbody id="freqTableBody"></tbody>
-        </table>
-        <div class="empty-state hidden" id="noEntries">No entries. Tap + Add above.</div>
+        <div id="freqBands"></div>
       </div>
     </section>
 

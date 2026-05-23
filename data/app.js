@@ -1,5 +1,9 @@
-// Band index -> letter (matches API freqTable row order)
-var BAND = ['F', 'R', 'E', 'B', 'A'];
+// Band index -> letter / full name (matches API freqTable row order: F=0,R=1,E=2,B=3,A=4)
+var BAND       = ['F', 'R', 'E', 'B', 'A'];
+var BAND_NAMES = ['FatShark', 'RaceBand', 'E', 'B', 'A'];
+// Display order for collapsible groups
+var BAND_ORDER = [0, 1, 2, 3, 4];
+var bandExpanded = [true, false, false, false, false];
 
 var cfg = {
   band: 0, channel: 0, powerLevel: 3,
@@ -98,7 +102,7 @@ function renderAll() {
   setWifiMode(cfg.wifiMode, true);
 
   document.getElementById('vtxProtocol').value = cfg.protocol;
-  renderFreqTable();
+  renderBandGroups();
 }
 
 function updateChips() {
@@ -250,47 +254,60 @@ function saveProtocol() {
   postConfig().catch(function(){});
 }
 
-function renderFreqTable() {
-  var tbody = document.getElementById('freqTableBody');
-  var entries = [];
-  cfg.freqTable.forEach(function(bandFreqs, bi) {
-    bandFreqs.forEach(function(freq, ci) {
-      if (freq) entries.push({bi: bi, ci: ci, freq: freq});
-    });
+function renderBandGroups() {
+  var container = document.getElementById('freqBands');
+  var html = '';
+
+  BAND_ORDER.forEach(function(bi) {
+    var freqs = cfg.freqTable[bi] || [];
+    var isOpen = bandExpanded[bi];
+    var setCount = freqs.filter(function(f) { return f > 0; }).length;
+
+    html += '<div class="band-group" id="band-group-' + bi + '">'
+      + '<div class="band-hdr" onclick="toggleBand(' + bi + ')">'
+      + '<span class="band-chip">' + BAND[bi] + '</span>'
+      + '<span class="band-hdr-name">' + BAND_NAMES[bi] + '</span>'
+      + '<span class="band-hdr-count">' + setCount + '/8</span>'
+      + '<button class="band-add-btn" onclick="event.stopPropagation();showAddDialog(' + bi + ')" title="Add">+</button>'
+      + '<span class="band-chevron' + (isOpen ? ' open' : '') + '">›</span>'
+      + '</div>';
+
+    html += '<div class="band-rows' + (isOpen ? '' : ' hidden') + '">';
+    for (var ci = 0; ci < 8; ci++) {
+      var freq = freqs[ci] || 0;
+      html += '<div class="band-row' + (ci % 2 ? ' band-row-alt' : '') + '">'
+        + '<span class="ch-label">CH ' + (ci + 1) + '</span>';
+      if (freq) {
+        html += '<span class="ch-freq">' + freq + ' MHz</span>'
+          + '<div class="row-actions">'
+          + '<button class="icon-btn" onclick="showEditDialog(' + bi + ',' + ci + ')" title="Edit">✎</button>'
+          + '<button class="icon-btn danger" onclick="showDeleteDialog(' + bi + ',' + ci + ')" title="Delete">🗑</button>'
+          + '</div>';
+      } else {
+        html += '<span class="ch-freq ch-empty">—</span>'
+          + '<div class="row-actions">'
+          + '<button class="icon-btn accent" onclick="showAddDialog(' + bi + ',' + (ci + 1) + ')" title="Set">+</button>'
+          + '</div>';
+      }
+      html += '</div>';
+    }
+    html += '</div></div>';
   });
 
-  // Sort A,B,E,F,R (indices 4,3,2,0,1)
-  var order = [4,3,2,0,1];
-  entries.sort(function(a, b) {
-    var d = order.indexOf(a.bi) - order.indexOf(b.bi);
-    return d !== 0 ? d : a.ci - b.ci;
-  });
+  container.innerHTML = html;
+}
 
-  var noEntries = document.getElementById('noEntries');
-  if (!entries.length) {
-    tbody.innerHTML = '';
-    noEntries.classList.remove('hidden');
-    return;
-  }
-  noEntries.classList.add('hidden');
-
-  tbody.innerHTML = entries.map(function(r) {
-    return '<tr>'
-      + '<td><span class="band-chip">' + BAND[r.bi] + '</span></td>'
-      + '<td>' + (r.ci + 1) + '</td>'
-      + '<td>' + r.freq + '</td>'
-      + '<td><div class="row-actions">'
-      + '<button class="icon-btn" onclick="showEditDialog(' + r.bi + ',' + r.ci + ')" title="Edit">✎</button>'
-      + '<button class="icon-btn danger" onclick="showDeleteDialog(' + r.bi + ',' + r.ci + ')" title="Delete">🗑</button>'
-      + '</div></td>'
-      + '</tr>';
-  }).join('');
+function toggleBand(bi) {
+  bandExpanded[bi] = !bandExpanded[bi];
+  var group = document.getElementById('band-group-' + bi);
+  group.querySelector('.band-rows').classList.toggle('hidden', !bandExpanded[bi]);
+  group.querySelector('.band-chevron').classList.toggle('open', bandExpanded[bi]);
 }
 
 // ── Add Dialog ────────────────────────────────────────────────────
-function showAddDialog() {
-  addCh = 1;
-  document.getElementById('addBand').value = '';
+function showAddDialog(bi, ch) {
+  addCh = ch || 1;
+  document.getElementById('addBand').value = (bi != null) ? bi : '';
   document.getElementById('addChannelVal').textContent = addCh;
   document.getElementById('addFreq').value = '';
   showModal('addModal');
@@ -312,7 +329,7 @@ function confirmAdd() {
   var bi = parseInt(bandVal);
   var ci = addCh - 1;
   cfg.freqTable[bi][ci] = freq;
-  renderFreqTable();
+  renderBandGroups();
   hideModal('addModal');
   postConfig().catch(function(){});
 }
@@ -337,7 +354,7 @@ function confirmEdit() {
     return;
   }
   cfg.freqTable[editTarget.bi][editTarget.ci] = freq;
-  renderFreqTable();
+  renderBandGroups();
   hideModal('editModal');
   postConfig().catch(function(){});
   editTarget = null;
@@ -356,7 +373,7 @@ function showDeleteDialog(bi, ci) {
 function confirmDelete() {
   if (!deleteTarget) return;
   cfg.freqTable[deleteTarget.bi][deleteTarget.ci] = 0;
-  renderFreqTable();
+  renderBandGroups();
   hideModal('deleteModal');
   postConfig().catch(function(){});
   deleteTarget = null;
@@ -376,7 +393,7 @@ function handleJsonUpload(event) {
       var data = JSON.parse(e.target.result);
       if (data.freqTable) {
         cfg.freqTable = data.freqTable;
-        renderFreqTable();
+        renderBandGroups();
         postConfig().catch(function(){});
       }
     } catch (err) {
