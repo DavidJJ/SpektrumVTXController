@@ -122,7 +122,10 @@ void loop() {
         if (smartaudio.setFrequency(freq, s)) {
             applySettings(state, s);
             delay(50);
-            if (smartaudio.setPower(pkt.power, s)) {
+            const uint8_t saIdx = (pkt.power < VTX_POWER_LEVELS)
+                                  ? static_cast<uint8_t>(config.vtxPowerMap[pkt.power].outputValue)
+                                  : 0;
+            if (smartaudio.setPower(saIdx, s)) {
                 applySettings(state, s);
                 state.vtxLastRxMs = millis();
             }
@@ -143,7 +146,10 @@ void loop() {
         if (smartaudio.setFrequency(freq, s)) {
             applySettings(state, s);
             delay(50);
-            if (smartaudio.setPower(webCmd.powerLevel, s)) {
+            const uint8_t saIdx = (webCmd.powerLevel < VTX_POWER_LEVELS)
+                                  ? static_cast<uint8_t>(config.vtxPowerMap[webCmd.powerLevel].outputValue)
+                                  : 0;
+            if (smartaudio.setPower(saIdx, s)) {
                 applySettings(state, s);
                 state.vtxLastRxMs = millis();
             }
