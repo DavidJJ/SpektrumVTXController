@@ -110,6 +110,7 @@ bool VtxConfig::fromJson(const JsonDocument& doc) {
     }
 
     if (doc["vtxPowerMap"].is<JsonArrayConst>()) {
+        memset(vtxPowerMap, 0, sizeof(vtxPowerMap));
         const JsonArrayConst pmap = doc["vtxPowerMap"].as<JsonArrayConst>();
         int i = 0;
         for (JsonObjectConst entry : pmap) {
