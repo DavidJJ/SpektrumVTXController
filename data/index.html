@@ -212,10 +212,23 @@
 
       <div class="card">
         <div class="card-header-row">
-          <div class="section-label">VTX TABLE</div>
+          <div class="section-label">FREQUENCY TABLE</div>
           <button class="btn-ghost" onclick="uploadJson()">⬆ Upload JSON</button>
         </div>
+        <p class="config-hint">Spektrum defines 5 fixed bands × 8 channels. Set the frequency your VTX should tune to for each slot.</p>
         <div id="freqBands"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-label">SPEKTRUM → VTX MAPPING</div>
+        <p class="config-hint">Map each fixed Spektrum power level to your VTX's output value and display label.</p>
+        <div class="pmap-header-row">
+          <span class="pmap-col pmap-col-idx">#</span>
+          <span class="pmap-col pmap-col-in">Spektrum</span>
+          <span class="pmap-col pmap-col-out">Value</span>
+          <span class="pmap-col pmap-col-out">Label</span>
+        </div>
+        <div id="powerMapRows"></div>
       </div>
     </section>
 

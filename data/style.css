@@ -674,5 +674,77 @@ body {
   font-size: 24px;
 }
 
+/* ── Config hints ── */
+.config-hint {
+  font-size: 11px;
+  color: var(--gray);
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
+
+/* ── Spektrum → VTX Power Mapping (4-column table) ── */
+.pmap-header-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
+}
+
+.pmap-col {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--gray);
+  text-transform: uppercase;
+}
+.pmap-col-idx { width: 22px; flex-shrink: 0; text-align: center; }
+.pmap-col-in  { flex: 1.4; }
+.pmap-col-out { flex: 1; }
+
+.pmap-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.pmap-row:last-child { border-bottom: none; }
+
+.pmap-in-val {
+  width: 22px;
+  flex-shrink: 0;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gray);
+  background: var(--elevated);
+  border-radius: 4px;
+  padding: 4px 0;
+  line-height: 1;
+}
+
+.pmap-in-lbl {
+  flex: 1.4;
+  font-size: 12px;
+  color: var(--gray-lt);
+}
+
+.pmap-out-val,
+.pmap-out-lbl {
+  flex: 1;
+  min-width: 0;
+  background: var(--elevated);
+  color: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 6px;
+  font-size: 12px;
+}
+.pmap-out-val { text-align: right; }
+
+code { font-size: 11px; background: var(--elevated); padding: 1px 5px; border-radius: 4px; color: var(--gray-lt); }
+
 /* ── Utility ── */
 .hidden { display: none !important; }

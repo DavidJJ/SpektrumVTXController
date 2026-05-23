@@ -1,15 +1,39 @@
 // Band index -> letter / full name (matches API freqTable row order: F=0,R=1,E=2,B=3,A=4)
 var BAND       = ['F', 'R', 'E', 'B', 'A'];
-var BAND_NAMES = ['FatShark', 'RaceBand', 'E', 'B', 'A'];
+var BAND_NAMES = ['Fatshark', 'Raceband', 'E', 'B', 'A'];
 // Display order for collapsible groups
 var BAND_ORDER = [0, 1, 2, 3, 4];
 var bandExpanded = [true, false, false, false, false];
+
+// Spektrum-defined power level ranges (fixed — cannot be changed by user)
+var SPEKTRUM_POWER = [
+  'Off',
+  '1–14 mW',
+  '15–25 mW',
+  '26–99 mW',
+  '100–299 mW',
+  '300–600 mW',
+  '601 mW+',
+  'Manual',
+];
 
 var cfg = {
   band: 0, channel: 0, powerLevel: 3,
   wifiMode: 'ap', wifiSsid: '', wifiPass: '',
   apSsid: 'ESP32-VTX', apPass: '', apChannel: 3,
   protocol: 'smartaudio',
+  // 8 entries, one per Spektrum level (0-7).
+  // outputValue = VTX protocol power value; outputLabel = display string.
+  vtxPowerMap: [
+    {outputValue: 0, outputLabel: 'Off'},   // 0: Off
+    {outputValue: 1, outputLabel: '25'},    // 1: 1-14 mW
+    {outputValue: 1, outputLabel: '25'},    // 2: 15-25 mW
+    {outputValue: 2, outputLabel: '100'},   // 3: 26-99 mW
+    {outputValue: 2, outputLabel: '100'},   // 4: 100-299 mW
+    {outputValue: 3, outputLabel: '200'},   // 5: 300-600 mW
+    {outputValue: 3, outputLabel: '200'},   // 6: 601 mW+
+    {outputValue: 0, outputLabel: ''},      // 7: Manual
+  ],
   freqTable: [
     [5740,5760,5780,5800,5820,5840,5860,5880], // F
     [5658,5695,5732,5769,5806,5843,5880,5917], // R
@@ -81,7 +105,8 @@ async function loadConfig() {
     if (data.apPass      != null) cfg.apPass      = data.apPass;
     if (data.apChannel   != null) cfg.apChannel   = data.apChannel;
     if (data.protocol    != null) cfg.protocol    = data.protocol;
-    if (data.freqTable && data.freqTable.length) cfg.freqTable = data.freqTable;
+    if (data.freqTable   && data.freqTable.length)   cfg.freqTable   = data.freqTable;
+    if (data.vtxPowerMap && data.vtxPowerMap.length) cfg.vtxPowerMap = data.vtxPowerMap;
   } catch (err) {
     console.warn('loadConfig failed, using defaults');
   }
@@ -103,6 +128,7 @@ function renderAll() {
 
   document.getElementById('vtxProtocol').value = cfg.protocol;
   renderBandGroups();
+  renderPowerMap();
 }
 
 function updateChips() {
@@ -127,7 +153,8 @@ async function postConfig() {
       apPass:     cfg.apPass,
       apChannel:  cfg.apChannel,
       protocol:   cfg.protocol,
-      freqTable:  cfg.freqTable,
+      freqTable:   cfg.freqTable,
+      vtxPowerMap: cfg.vtxPowerMap,
     }),
   });
 }
@@ -302,6 +329,32 @@ function toggleBand(bi) {
   var group = document.getElementById('band-group-' + bi);
   group.querySelector('.band-rows').classList.toggle('hidden', !bandExpanded[bi]);
   group.querySelector('.band-chevron').classList.toggle('open', bandExpanded[bi]);
+}
+
+// ── Spektrum → VTX Power Mapping (4-column table) ────────────────
+function renderPowerMap() {
+  var container = document.getElementById('powerMapRows');
+  if (!container) return;
+  var html = '';
+  SPEKTRUM_POWER.forEach(function(range, i) {
+    var entry = cfg.vtxPowerMap[i] || {outputValue: 0, outputLabel: ''};
+    html += '<div class="pmap-row">'
+      + '<span class="pmap-in-val">' + i + '</span>'
+      + '<span class="pmap-in-lbl">' + range + '</span>'
+      + '<input class="pmap-out-val" type="number" min="0" max="9999" value="' + entry.outputValue
+      + '" onchange="setPowerMapField(' + i + ',\'outputValue\',this.value)" placeholder="0">'
+      + '<input class="pmap-out-lbl" type="text" maxlength="12" value="' + esc(entry.outputLabel)
+      + '" onchange="setPowerMapField(' + i + ',\'outputLabel\',this.value)" placeholder="">'
+      + '</div>';
+  });
+  container.innerHTML = html;
+}
+
+function setPowerMapField(i, field, val) {
+  if (!cfg.vtxPowerMap[i]) cfg.vtxPowerMap[i] = {outputValue: 0, outputLabel: ''};
+  if (field === 'outputValue') cfg.vtxPowerMap[i].outputValue = parseInt(val) || 0;
+  else                         cfg.vtxPowerMap[i].outputLabel = val;
+  postConfig().catch(function(){});
 }
 
 // ── Add Dialog ────────────────────────────────────────────────────
