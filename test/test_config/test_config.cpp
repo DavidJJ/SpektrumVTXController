@@ -99,6 +99,43 @@ void test_json_roundtrip_ap_settings() {
     TEST_ASSERT_EQUAL_STRING("client",    restored.wifiMode);
 }
 
+void test_default_power_map_entry_count() {
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    TEST_ASSERT_EQUAL_UINT16(0, cfg.vtxPowerMap[0].outputValue);
+    TEST_ASSERT_EQUAL_UINT16(1, cfg.vtxPowerMap[1].outputValue);
+    TEST_ASSERT_EQUAL_UINT16(2, cfg.vtxPowerMap[3].outputValue);
+    TEST_ASSERT_EQUAL_UINT16(3, cfg.vtxPowerMap[5].outputValue);
+}
+
+void test_default_power_map_labels() {
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    TEST_ASSERT_EQUAL_STRING("Off", cfg.vtxPowerMap[0].outputLabel);
+    TEST_ASSERT_EQUAL_STRING("25",  cfg.vtxPowerMap[1].outputLabel);
+    TEST_ASSERT_EQUAL_STRING("100", cfg.vtxPowerMap[3].outputLabel);
+}
+
+void test_json_roundtrip_power_map() {
+    VtxConfig original;
+    original.loadDefaults();
+    original.vtxPowerMap[4].outputValue = 7;
+    strncpy(original.vtxPowerMap[4].outputLabel, "500mW",
+            sizeof(original.vtxPowerMap[4].outputLabel));
+
+    JsonDocument doc;
+    TEST_ASSERT_TRUE(original.toJson(doc));
+
+    VtxConfig restored;
+    restored.loadDefaults();
+    TEST_ASSERT_TRUE(restored.fromJson(doc));
+
+    TEST_ASSERT_EQUAL_UINT16(7, restored.vtxPowerMap[4].outputValue);
+    TEST_ASSERT_EQUAL_STRING("500mW", restored.vtxPowerMap[4].outputLabel);
+    TEST_ASSERT_EQUAL_UINT16(0, restored.vtxPowerMap[0].outputValue);
+    TEST_ASSERT_EQUAL_STRING("Off", restored.vtxPowerMap[0].outputLabel);
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_default_config_band_in_range);
@@ -109,5 +146,8 @@ int main(int argc, char **argv) {
     RUN_TEST(test_json_roundtrip_wifi_credentials);
     RUN_TEST(test_default_ap_ssid_set);
     RUN_TEST(test_json_roundtrip_ap_settings);
+    RUN_TEST(test_default_power_map_entry_count);
+    RUN_TEST(test_default_power_map_labels);
+    RUN_TEST(test_json_roundtrip_power_map);
     return UNITY_END();
 }
