@@ -123,7 +123,10 @@ void loop() {
             applySettings(state, s);
             delay(50);
             const uint8_t saIdx = (pkt.power < VTX_POWER_LEVELS)
-                                  ? static_cast<uint8_t>(config.vtxPowerMap[pkt.power].outputValue)
+                                  ? static_cast<uint8_t>(
+                                        config.vtxPowerMap[pkt.power].outputValue > 255u
+                                        ? 255u
+                                        : config.vtxPowerMap[pkt.power].outputValue)
                                   : 0;
             if (smartaudio.setPower(saIdx, s)) {
                 applySettings(state, s);
@@ -147,7 +150,10 @@ void loop() {
             applySettings(state, s);
             delay(50);
             const uint8_t saIdx = (webCmd.powerLevel < VTX_POWER_LEVELS)
-                                  ? static_cast<uint8_t>(config.vtxPowerMap[webCmd.powerLevel].outputValue)
+                                  ? static_cast<uint8_t>(
+                                        config.vtxPowerMap[webCmd.powerLevel].outputValue > 255u
+                                        ? 255u
+                                        : config.vtxPowerMap[webCmd.powerLevel].outputValue)
                                   : 0;
             if (smartaudio.setPower(saIdx, s)) {
                 applySettings(state, s);
