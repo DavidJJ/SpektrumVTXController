@@ -155,6 +155,42 @@ void test_parse_settings_bad_len_returns_false() {
     TEST_ASSERT_FALSE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
 }
 
+void test_toVtxStatus_sa_v2_fields() {
+    SaSettings sa{};
+    sa.saVersion  = 2;
+    sa.channel    = 3;
+    sa.powerIndex = 2;
+    sa.opMode     = 0x00;  // pit mode off
+    sa.freqMhz    = 5800;
+    sa.powerDbm   = 0;
+
+    VtxStatus v = SmartAudio::toVtxStatus(sa);
+
+    TEST_ASSERT_EQUAL_UINT16(5800, v.freqMhz);
+    TEST_ASSERT_EQUAL_UINT8(2,    v.powerIndex);
+    TEST_ASSERT_EQUAL_UINT8(2,    v.protocolVersion);
+    TEST_ASSERT_EQUAL_UINT8(0,    v.powerDbm);
+    TEST_ASSERT_FALSE(v.pitMode);
+}
+
+void test_toVtxStatus_sa_v21_fields() {
+    SaSettings sa{};
+    sa.saVersion  = 21;
+    sa.channel    = 5;
+    sa.powerIndex = 3;
+    sa.opMode     = 0x01;  // bit 0 = pit mode on
+    sa.freqMhz    = 5658;
+    sa.powerDbm   = 25;
+
+    VtxStatus v = SmartAudio::toVtxStatus(sa);
+
+    TEST_ASSERT_EQUAL_UINT16(5658, v.freqMhz);
+    TEST_ASSERT_EQUAL_UINT8(3,     v.powerIndex);
+    TEST_ASSERT_EQUAL_UINT8(21,    v.protocolVersion);
+    TEST_ASSERT_EQUAL_UINT8(25,    v.powerDbm);
+    TEST_ASSERT_TRUE(v.pitMode);
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_crc8_dvb_self_consistent);
@@ -174,5 +210,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_parse_settings_v21_fields);
     RUN_TEST(test_parse_settings_bad_crc_returns_false);
     RUN_TEST(test_parse_settings_bad_len_returns_false);
+    RUN_TEST(test_toVtxStatus_sa_v2_fields);
+    RUN_TEST(test_toVtxStatus_sa_v21_fields);
     return UNITY_END();
 }
