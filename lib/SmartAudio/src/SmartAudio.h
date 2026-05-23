@@ -26,7 +26,6 @@ public:
     bool setPower(uint8_t powerIndex, VtxStatus& out) override;
     bool setPitMode(bool enable, VtxStatus& out) override;
 
-    // Public static methods — unchanged signatures, still exercised by unit tests
     static uint8_t   crc8dvb(const uint8_t* data, size_t len);
     static size_t    buildSetFreqFrame(uint8_t* frame, size_t frameSize, uint16_t freqMhz);
     static size_t    buildSetPowerFrame(uint8_t* frame, size_t frameSize, uint8_t powerIndex);

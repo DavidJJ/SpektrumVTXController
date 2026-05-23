@@ -101,21 +101,18 @@ void SmartAudio::sendFrame(const uint8_t* frame, size_t len) {
 bool SmartAudio::parseResponse(SaSettings& out) {
     const uint32_t deadline = millis() + SA_RESPONSE_TIMEOUT_MS;
 
-    bool found_aa = false;
-    bool preamble_found = false;
+    bool preamble_ok = false;
+    uint8_t prev = 0;
     while (millis() < deadline) {
         if (!saSerial.available()) continue;
         const uint8_t b = saSerial.read();
-        if (!found_aa) {
-            found_aa = (b == 0xAA);
-        } else if (b == 0x55) {
-            preamble_found = true;
+        if (prev == 0xAA && b == 0x55) {
+            preamble_ok = true;
             break;
-        } else {
-            found_aa = (b == 0xAA);
         }
+        prev = b;
     }
-    if (!preamble_found) return false;
+    if (!preamble_ok) return false;
 
     uint8_t buf[9];
     for (int i = 0; i < 2; i++) {
