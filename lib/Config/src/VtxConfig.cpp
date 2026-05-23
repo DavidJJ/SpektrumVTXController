@@ -11,6 +11,17 @@ static const uint16_t DEFAULT_FREQS[VTX_NUM_BANDS][VTX_NUM_CHANNELS] = {
     { 5865, 5845, 5825, 5805, 5785, 5765, 5745, 5725 }, // A-band
 };
 
+static const PowerMapEntry DEFAULT_POWER_MAP[VTX_POWER_LEVELS] = {
+    {0, "Off"},
+    {1, "25"},
+    {1, "25"},
+    {2, "100"},
+    {2, "100"},
+    {3, "200"},
+    {3, "200"},
+    {0, ""},
+};
+
 void VtxConfig::loadDefaults() {
     memset(this, 0, sizeof(VtxConfig));
     strncpy(wifiMode,  "ap",                  sizeof(wifiMode)  - 1);
@@ -21,6 +32,7 @@ void VtxConfig::loadDefaults() {
     channel    = 0; // Channel 1
     powerLevel = 3; // 26-99 mW
     memcpy(freqTable, DEFAULT_FREQS, sizeof(freqTable));
+    memcpy(vtxPowerMap, DEFAULT_POWER_MAP, sizeof(vtxPowerMap));
 }
 
 bool VtxConfig::toJson(JsonDocument& doc) const {
@@ -41,6 +53,13 @@ bool VtxConfig::toJson(JsonDocument& doc) const {
         for (const uint16_t freq : band_row) {
             static_cast<void>(chs.add(freq));
         }
+    }
+
+    const JsonArray pmap = doc["vtxPowerMap"].to<JsonArray>();
+    for (const auto& entry : vtxPowerMap) {
+        JsonObject obj = pmap.add<JsonObject>();
+        obj["outputValue"] = entry.outputValue;
+        obj["outputLabel"] = entry.outputLabel;
     }
     return true;
 }
@@ -87,6 +106,21 @@ bool VtxConfig::fromJson(const JsonDocument& doc) {
                 c++;
             }
             b++;
+        }
+    }
+
+    if (doc["vtxPowerMap"].is<JsonArrayConst>()) {
+        const JsonArrayConst pmap = doc["vtxPowerMap"].as<JsonArrayConst>();
+        int i = 0;
+        for (JsonObjectConst entry : pmap) {
+            if (i >= VTX_POWER_LEVELS) break;
+            if (entry["outputValue"].is<uint16_t>())
+                vtxPowerMap[i].outputValue = entry["outputValue"].as<uint16_t>();
+            if (entry["outputLabel"].is<const char*>())
+                strncpy(vtxPowerMap[i].outputLabel,
+                        entry["outputLabel"].as<const char*>(),
+                        sizeof(vtxPowerMap[i].outputLabel) - 1);
+            i++;
         }
     }
     return true;

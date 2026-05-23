@@ -6,6 +6,12 @@
 // 0=Fatshark, 1=Raceband, 2=E, 3=B, 4=A
 #define VTX_NUM_BANDS    5
 #define VTX_NUM_CHANNELS 8
+#define VTX_POWER_LEVELS 8
+
+struct PowerMapEntry {
+    uint16_t outputValue;
+    char     outputLabel[13];
+};
 
 struct VtxConfig {
     char     wifiMode[8];  // "ap" or "client"
@@ -19,6 +25,7 @@ struct VtxConfig {
     uint8_t  powerLevel;   // Active power (Spektrum index 0-6)
     uint16_t freqTable[VTX_NUM_BANDS][VTX_NUM_CHANNELS]; // MHz
     char     protocol[16]; // "smartaudio" | "tramp" | "hdzero"
+    PowerMapEntry vtxPowerMap[VTX_POWER_LEVELS];
 
     void loadDefaults();
     bool toJson(JsonDocument& doc) const;
