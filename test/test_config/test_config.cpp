@@ -106,6 +106,10 @@ void test_default_power_map_entry_count() {
     TEST_ASSERT_EQUAL_UINT16(1, cfg.vtxPowerMap[1].outputValue);
     TEST_ASSERT_EQUAL_UINT16(2, cfg.vtxPowerMap[3].outputValue);
     TEST_ASSERT_EQUAL_UINT16(3, cfg.vtxPowerMap[5].outputValue);
+    TEST_ASSERT_EQUAL_UINT16(1, cfg.vtxPowerMap[2].outputValue);
+    TEST_ASSERT_EQUAL_UINT16(2, cfg.vtxPowerMap[4].outputValue);
+    TEST_ASSERT_EQUAL_UINT16(3, cfg.vtxPowerMap[6].outputValue);
+    TEST_ASSERT_EQUAL_UINT16(0, cfg.vtxPowerMap[7].outputValue);
 }
 
 void test_default_power_map_labels() {
@@ -134,6 +138,10 @@ void test_json_roundtrip_power_map() {
     TEST_ASSERT_EQUAL_STRING("500mW", restored.vtxPowerMap[4].outputLabel);
     TEST_ASSERT_EQUAL_UINT16(0, restored.vtxPowerMap[0].outputValue);
     TEST_ASSERT_EQUAL_STRING("Off", restored.vtxPowerMap[0].outputLabel);
+    TEST_ASSERT_EQUAL_UINT16(2,     restored.vtxPowerMap[3].outputValue);
+    TEST_ASSERT_EQUAL_STRING("100", restored.vtxPowerMap[3].outputLabel);
+    TEST_ASSERT_EQUAL_UINT16(0,     restored.vtxPowerMap[7].outputValue);
+    TEST_ASSERT_EQUAL_STRING("",    restored.vtxPowerMap[7].outputLabel);
 }
 
 int main(int argc, char **argv) {
