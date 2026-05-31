@@ -53,6 +53,7 @@ static void applySettings(VtxState& s, const VtxStatus& v) {
 
 void setup() {
     Serial.begin(115200);
+    delay(2000); // let USB-CDC re-enumerate before printing
     pinMode(PIN_LED,    OUTPUT);
     pinMode(PIN_BUTTON, INPUT);
     digitalWrite(PIN_LED, HIGH);
@@ -72,19 +73,24 @@ void setup() {
     state.powerLevel    = config.powerLevel;
     state.activeFreqMhz = config.freqTable[config.band][config.channel];
 
+    log_i("display ok, starting wifi");
     display.showMessage("Starting WiFi...", config.wifiSsid);
     const bool forceAp = (strcmp(config.wifiMode, "client") != 0);
     const bool sta = wifi.begin(config.wifiSsid, config.wifiPass,
                                 config.apSsid,   config.apPass, config.apChannel,
                                 forceAp);
 
-    Serial.printf("IP: %s  mode: %s\n", wifi.localIp(), sta ? "STA" : "AP");
+    log_i("IP: %s  mode: %s", wifi.localIp(), sta ? "STA" : "AP");
     display.showWifiInfo(wifi.ssid(), wifi.localIp());
 
+    log_i("web_ui begin");
     web_ui.begin(&config, &store, &state);
 
+    log_i("srxl2 begin");
     srxl2.begin();
+    log_i("vtx begin");
     vtx->begin();
+    log_i("vtx begin done");
 
     for (int i = 0; i < 3 && !state.vtxSettingsValid; i++) {
         VtxStatus vs{};

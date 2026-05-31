@@ -20,8 +20,8 @@ void test_build_set_freq_header() {
     SmartAudio::buildSetFreqFrame(frame, sizeof(frame), 5658);
     TEST_ASSERT_EQUAL_HEX8(0xAA, frame[0]);
     TEST_ASSERT_EQUAL_HEX8(0x55, frame[1]);
-    TEST_ASSERT_EQUAL_HEX8(0x09, frame[2]);
-    TEST_ASSERT_EQUAL_HEX8(0x02, frame[3]);
+    TEST_ASSERT_EQUAL_HEX8(0x09, frame[2]);  // SA_CMD_SET_FREQ
+    TEST_ASSERT_EQUAL_HEX8(0x02, frame[3]);  // payload len
 }
 
 void test_build_set_freq_frequency_encoding() {
@@ -40,23 +40,24 @@ void test_build_set_power_frame_length() {
 void test_build_set_power_payload() {
     uint8_t frame[8];
     SmartAudio::buildSetPowerFrame(frame, sizeof(frame), 4);
-    TEST_ASSERT_EQUAL_HEX8(0x05, frame[2]);
-    TEST_ASSERT_EQUAL_HEX8(0x01, frame[3]);
-    TEST_ASSERT_EQUAL_UINT8(4,   frame[4]);
+    TEST_ASSERT_EQUAL_HEX8(0x05, frame[2]);  // SA_CMD_SET_POWER
+    TEST_ASSERT_EQUAL_HEX8(0x01, frame[3]);  // payload len
+    TEST_ASSERT_EQUAL_UINT8(4,   frame[4]);  // powerIndex
 }
 
 void test_build_set_freq_crc_byte() {
     uint8_t frame[8];
     SmartAudio::buildSetFreqFrame(frame, sizeof(frame), 5658);
-    // CRC8-DVB-S2 over {0x09, 0x02, hi, lo} where 5658 = 0x161A
-    uint8_t expected = SmartAudio::crc8dvb(&frame[2], 4);
+    // CRC8-DVB-S2 over full frame [0xAA, 0x55, cmd, len, hi, lo]
+    uint8_t expected = SmartAudio::crc8dvb(&frame[0], 6);
     TEST_ASSERT_EQUAL_HEX8(expected, frame[6]);
 }
 
 void test_build_set_power_crc_byte() {
     uint8_t frame[8];
     SmartAudio::buildSetPowerFrame(frame, sizeof(frame), 3);
-    uint8_t expected = SmartAudio::crc8dvb(&frame[2], 3);
+    // CRC8-DVB-S2 over full frame [0xAA, 0x55, cmd, len, power]
+    uint8_t expected = SmartAudio::crc8dvb(&frame[0], 5);
     TEST_ASSERT_EQUAL_HEX8(expected, frame[5]);
 }
 
@@ -78,19 +79,21 @@ void test_build_get_settings_frame_header() {
     SmartAudio::buildGetSettingsFrame(frame, sizeof(frame));
     TEST_ASSERT_EQUAL_HEX8(0xAA, frame[0]);
     TEST_ASSERT_EQUAL_HEX8(0x55, frame[1]);
-    TEST_ASSERT_EQUAL_HEX8(0x01, frame[2]);  // SA_CMD_GET_SETTINGS
+    TEST_ASSERT_EQUAL_HEX8(0x03, frame[2]);  // SA_CMD_GET_SETTINGS
     TEST_ASSERT_EQUAL_HEX8(0x00, frame[3]);  // LEN = 0 (no payload)
 }
 
 void test_build_get_settings_frame_crc() {
     uint8_t frame[8];
     SmartAudio::buildGetSettingsFrame(frame, sizeof(frame));
-    uint8_t expected = SmartAudio::crc8dvb(&frame[2], 2);  // over cmd + len
+    // CRC8-DVB-S2 over full frame [0xAA, 0x55, 0x03, 0x00] — Betaflight-verified value
+    uint8_t expected = SmartAudio::crc8dvb(&frame[0], 4);
     TEST_ASSERT_EQUAL_HEX8(expected, frame[4]);
-    TEST_ASSERT_EQUAL_HEX8(0x0B, frame[4]);  // known CRC8-DVB-S2 of {0x01, 0x00}
+    TEST_ASSERT_EQUAL_HEX8(0x9F, frame[4]);
 }
 
 // Helper: builds a valid V2 buffer (resp_cmd=0x01, ch=3, power=2, opMode=0, freq=5800)
+// CRC follows Betaflight spec: covers [0xAA, 0x55, cmd, len, payload]
 static void make_v2_buf(uint8_t* buf) {
     buf[0] = 0x01;   // RESP_CMD
     buf[1] = 0x05;   // LEN (V2)
@@ -99,7 +102,8 @@ static void make_v2_buf(uint8_t* buf) {
     buf[4] = 0x00;   // opMode
     buf[5] = 0x16;   // freq_hi  (5800 = 0x16A8)
     buf[6] = 0xA8;   // freq_lo
-    buf[7] = SmartAudio::crc8dvb(buf, 7);  // CRC over bytes 0–6
+    static const uint8_t preamble[2] = {0xAA, 0x55};
+    buf[7] = SmartAudio::crc8dvb(buf, 7, SmartAudio::crc8dvb(preamble, 2));
 }
 
 void test_parse_settings_v2_returns_true() {
@@ -132,7 +136,8 @@ void test_parse_settings_v21_fields() {
     buf[5] = 0x16;   // freq_hi
     buf[6] = 0xA8;   // freq_lo
     buf[7] = 0x19;   // powerDbm = 25
-    buf[8] = SmartAudio::crc8dvb(buf, 8);
+    static const uint8_t preamble[2] = {0xAA, 0x55};
+    buf[8] = SmartAudio::crc8dvb(buf, 8, SmartAudio::crc8dvb(preamble, 2));
     SaSettings out{};
     TEST_ASSERT_TRUE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
     TEST_ASSERT_EQUAL_UINT8(21,   out.saVersion);

@@ -25,7 +25,7 @@ OLED — [AliExpress listing](https://www.aliexpress.us/item/3256807743067544.ht
 ### Wiring
 
 ```
-Spektrum receiver  ── Signal ──► GPIO4   (SRXL2 in)
+Spektrum receiver  ────────────► GPIO4   (SRXL2 in)
 GPIO3 ─────────────────────────► VTX SmartAudio pad
 ```
 

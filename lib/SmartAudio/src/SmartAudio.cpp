@@ -1,10 +1,10 @@
 #include "SmartAudio.h"
 
-uint8_t SmartAudio::crc8dvb(const uint8_t* data, size_t len) {
-    uint8_t crc = 0;
-    for (size_t i = 0; i < len; i++) {
-        crc ^= data[i];
-        for (int j = 0; j < 8; j++) {
+uint8_t SmartAudio::crc8dvb(const uint8_t* data, size_t data_len, uint8_t crc_seed) {
+    uint8_t crc = crc_seed;
+    for (size_t byte_idx = 0; byte_idx < data_len; byte_idx++) {
+        crc ^= data[byte_idx];
+        for (int bit_num = 0; bit_num < 8; bit_num++) {
             if (crc & 0x80) crc = (crc << 1) ^ 0xD5;
             else            crc <<= 1;
         }
@@ -12,54 +12,57 @@ uint8_t SmartAudio::crc8dvb(const uint8_t* data, size_t len) {
     return crc;
 }
 
-size_t SmartAudio::buildSetFreqFrame(uint8_t* frame, size_t frameSize, uint16_t freqMhz) {
-    if (frameSize < 7) return 0;
+size_t SmartAudio::buildSetFreqFrame(uint8_t* frame, size_t frame_capacity, uint16_t freqMhz) {
+    if (frame_capacity < 7) return 0;
     frame[0] = 0xAA;
     frame[1] = 0x55;
     frame[2] = SA_CMD_SET_FREQ;
     frame[3] = 0x02;
     frame[4] = freqMhz >> 8;
     frame[5] = freqMhz & 0xFF;
-    frame[6] = crc8dvb(&frame[2], 4);
+    frame[6] = crc8dvb(&frame[0], 6);  // CRC over full frame per Betaflight spec
     return 7;
 }
 
-size_t SmartAudio::buildSetPowerFrame(uint8_t* frame, size_t frameSize, uint8_t powerIndex) {
-    if (frameSize < 6) return 0;
+size_t SmartAudio::buildSetPowerFrame(uint8_t* frame, size_t frame_capacity, uint8_t powerIndex) {
+    if (frame_capacity < 6) return 0;
     frame[0] = 0xAA;
     frame[1] = 0x55;
     frame[2] = SA_CMD_SET_POWER;
     frame[3] = 0x01;
     frame[4] = powerIndex;
-    frame[5] = crc8dvb(&frame[2], 3);
+    frame[5] = crc8dvb(&frame[0], 5);  // CRC over full frame per Betaflight spec
     return 6;
 }
 
-size_t SmartAudio::buildGetSettingsFrame(uint8_t* frame, size_t frameSize) {
-    if (frameSize < 5) return 0;
+size_t SmartAudio::buildGetSettingsFrame(uint8_t* frame, size_t frame_capacity) {
+    if (frame_capacity < 5) return 0;
     frame[0] = 0xAA;
     frame[1] = 0x55;
     frame[2] = SA_CMD_GET_SETTINGS;
     frame[3] = 0x00;
-    frame[4] = crc8dvb(&frame[2], 2);
+    frame[4] = crc8dvb(&frame[0], 4);  // CRC over full frame per Betaflight spec
     return 5;
 }
 
-bool SmartAudio::parseSettingsBuffer(const uint8_t* buf, size_t bufLen, SaSettings& out) {
-    if (bufLen < 8) return false;
-    const uint8_t len = buf[1];
-    if (len != 5 && len != 6) return false;
-    if (bufLen != (size_t)(len + 3)) return false;
+bool SmartAudio::parseSettingsBuffer(const uint8_t* response_buf, size_t response_len, SaSettings& out) {
+    if (response_len < 8) return false;
+    const uint8_t payload_len = response_buf[1];
+    if (payload_len != 5 && payload_len != 6) return false;
+    if (response_len != static_cast<size_t>(payload_len + 3)) return false;
 
-    const uint8_t expected_crc = crc8dvb(buf, len + 2);
-    if (buf[len + 2] != expected_crc) return false;
+    // CRC covers full frame: [0xAA, 0x55, cmd, len, payload] — same as request CRC scope
+    static const uint8_t preamble[2] = {0xAA, 0x55};
+    const uint8_t preamble_crc  = crc8dvb(preamble, 2);
+    const uint8_t expected_crc  = crc8dvb(response_buf, payload_len + 2, preamble_crc);
+    if (response_buf[payload_len + 2] != expected_crc) return false;
 
-    out.saVersion  = (len == 6) ? 21 : 2;
-    out.channel    = buf[2];
-    out.powerIndex = buf[3];
-    out.opMode     = buf[4];
-    out.freqMhz    = ((uint16_t)buf[5] << 8) | buf[6];
-    out.powerDbm   = (len == 6) ? buf[7] : 0;
+    out.saVersion  = (payload_len == 6) ? 21 : 2;
+    out.channel    = response_buf[2];
+    out.powerIndex = response_buf[3];
+    out.opMode     = response_buf[4];
+    out.freqMhz    = (static_cast<uint16_t>(response_buf[5]) << 8) | response_buf[6];
+    out.powerDbm   = (payload_len == 6) ? response_buf[7] : 0;
     return true;
 }
 
@@ -76,71 +79,70 @@ VtxStatus SmartAudio::toVtxStatus(const SaSettings& sa) {
 #ifndef UNIT_TEST
 #include <Arduino.h>
 #include "pins.h"
-static HardwareSerial saSerial(1);
 
-void SmartAudio::begin() {
-    saSerial.begin(4800, SERIAL_8N1, PIN_SMARTAUDIO, PIN_SMARTAUDIO);
+// Mirror SRXL2's half-duplex approach: HardwareSerial with the same pin for TX and RX.
+// The Arduino ESP32 framework handles GPIO matrix routing internally.
+static HardwareSerial saSerial(1);  // UART1
+
+static void logHexPacket(const char* label, const uint8_t* buf, size_t len) {
+    char hex_str[64] = {};
+    for (size_t i = 0; i < len && i * 3 + 3 <= sizeof(hex_str); i++)
+        snprintf(hex_str + i * 3, sizeof(hex_str) - i * 3, "%02X ", buf[i]);
+    log_i("%s (%u bytes): %s", label, static_cast<unsigned>(len), hex_str);
 }
 
-void SmartAudio::sendFrame(const uint8_t* frame, size_t len) {
-    while (saSerial.available()) saSerial.read();
-    saSerial.write(frame, len);
-    saSerial.flush();
+void SmartAudio::begin() {
+    saSerial.begin(4800, SERIAL_8N2, PIN_SMARTAUDIO, PIN_SMARTAUDIO);
+}
 
-    uint32_t start = millis();
-    size_t discarded = 0;
-    while (discarded < len) {
-        if (saSerial.available()) {
-            saSerial.read();
-            discarded++;
-        }
-        if (millis() - start > 50) break;
+void SmartAudio::sendFrame(const uint8_t* frame, size_t frame_len) {
+    saSerial.write(frame, frame_len);
+    saSerial.flush();
+    // Discard the half-duplex echo of our own TX bytes.
+    const uint32_t echo_deadline = millis() + 10;
+    uint8_t echo_buf[16]         = {};
+    size_t  echo_bytes_discarded = 0;
+    while (echo_bytes_discarded < frame_len && millis() < echo_deadline) {
+        if (saSerial.available()) echo_buf[echo_bytes_discarded++] = saSerial.read();
     }
+    log_i("[SA] sent %u bytes, echo-discarded %u/%u",
+          static_cast<unsigned>(frame_len), echo_bytes_discarded, static_cast<unsigned>(frame_len));
+    logHexPacket("[SA] echo", echo_buf, echo_bytes_discarded);
 }
 
 bool SmartAudio::parseResponse(SaSettings& out) {
-    const uint32_t deadline = millis() + SA_RESPONSE_TIMEOUT_MS;
-
-    bool preamble_ok = false;
-    uint8_t prev = 0;
-    while (millis() < deadline) {
-        if (!saSerial.available()) continue;
-        const uint8_t b = saSerial.read();
-        if (prev == 0xAA && b == 0x55) {
-            preamble_ok = true;
-            break;
-        }
-        prev = b;
+    constexpr size_t   buffer_size = 16;
+    uint8_t  rx_buf[buffer_size]     = {};
+    size_t   bytes_received  = 0;
+    const uint32_t read_deadline = millis() + SA_RESPONSE_TIMEOUT_MS;
+    while (bytes_received < sizeof(rx_buf) && millis() < read_deadline) {
+        if (saSerial.available()) rx_buf[bytes_received++] = saSerial.read();
     }
-    if (!preamble_ok) return false;
+    logHexPacket("[SA] parseResponse: read", rx_buf, bytes_received);
 
-    uint8_t buf[9];
-    for (int i = 0; i < 2; i++) {
-        while (!saSerial.available()) {
-            if (millis() >= deadline) return false;
+    // Scan for 0xAA 0x55 preamble anywhere in the received data.
+    for (int scan_pos = 0; scan_pos + 1 < static_cast<int>(bytes_received); scan_pos++) {
+        if (rx_buf[scan_pos] != 0xAA || rx_buf[scan_pos + 1] != 0x55) continue;
+        const uint8_t* frame_start          = &rx_buf[scan_pos];
+        const int      bytes_after_preamble = static_cast<int>(bytes_received) - scan_pos;
+        if (bytes_after_preamble < 8) break;
+        const bool frame_valid = SmartAudio::parseSettingsBuffer(frame_start, bytes_after_preamble, out);
+        if (frame_valid) {
+            log_i("[SA] parseResponse: v%u freq=%u powerIdx=%u",
+                  out.saVersion, out.freqMhz, out.powerIndex);
+        } else {
+            log_i("[SA] parseResponse: bad frame");
         }
-        buf[i] = saSerial.read();
+        return frame_valid;
     }
-
-    const uint8_t payload_len = buf[1];
-    if (payload_len != 5 && payload_len != 6) return false;
-
-    const uint8_t total = payload_len + 3;
-    for (uint8_t i = 2; i < total; i++) {
-        while (!saSerial.available()) {
-            if (millis() >= deadline) return false;
-        }
-        buf[i] = saSerial.read();
-    }
-
-    return SmartAudio::parseSettingsBuffer(buf, total, out);
+    log_i("[SA] parseResponse: no valid frame in %d bytes", bytes_received);
+    return false;
 }
 
 bool SmartAudio::getSettings(VtxStatus& out) {
     uint8_t frame[8];
-    const size_t len = buildGetSettingsFrame(frame, sizeof(frame));
-    if (len == 0) return false;
-    sendFrame(frame, len);
+    const size_t frame_len = buildGetSettingsFrame(frame, sizeof(frame));
+    sendFrame(frame, frame_len);
     SaSettings sa{};
     if (!parseResponse(sa)) return false;
     out = toVtxStatus(sa);
@@ -149,9 +151,8 @@ bool SmartAudio::getSettings(VtxStatus& out) {
 
 bool SmartAudio::setFrequency(uint16_t freqMhz, VtxStatus& out) {
     uint8_t frame[8];
-    const size_t len = buildSetFreqFrame(frame, sizeof(frame), freqMhz);
-    if (len == 0) return false;
-    sendFrame(frame, len);
+    const size_t frame_len = buildSetFreqFrame(frame, sizeof(frame), freqMhz);
+    sendFrame(frame, frame_len);
     SaSettings sa{};
     if (!parseResponse(sa)) return false;
     out = toVtxStatus(sa);
@@ -160,9 +161,8 @@ bool SmartAudio::setFrequency(uint16_t freqMhz, VtxStatus& out) {
 
 bool SmartAudio::setPower(uint8_t powerIndex, VtxStatus& out) {
     uint8_t frame[8];
-    const size_t len = buildSetPowerFrame(frame, sizeof(frame), powerIndex);
-    if (len == 0) return false;
-    sendFrame(frame, len);
+    const size_t frame_len = buildSetPowerFrame(frame, sizeof(frame), powerIndex);
+    sendFrame(frame, frame_len);
     SaSettings sa{};
     if (!parseResponse(sa)) return false;
     _lastPowerIndex = powerIndex;
@@ -171,12 +171,10 @@ bool SmartAudio::setPower(uint8_t powerIndex, VtxStatus& out) {
 }
 
 bool SmartAudio::setPitMode(bool enable, VtxStatus& out) {
-    // Enter pit mode by sending power=0; exit by restoring last power index
-    const uint8_t powerToSend = enable ? 0 : _lastPowerIndex;
+    const uint8_t power_to_send = enable ? 0 : _lastPowerIndex;
     uint8_t frame[8];
-    const size_t len = buildSetPowerFrame(frame, sizeof(frame), powerToSend);
-    if (len == 0) return false;
-    sendFrame(frame, len);
+    const size_t frame_len = buildSetPowerFrame(frame, sizeof(frame), power_to_send);
+    sendFrame(frame, frame_len);
     SaSettings sa{};
     if (!parseResponse(sa)) return false;
     out = toVtxStatus(sa);

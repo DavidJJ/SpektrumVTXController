@@ -3,10 +3,10 @@
 #include <stddef.h>
 #include "VtxProtocol.h"
 
-#define SA_CMD_GET_SETTINGS    0x01
+#define SA_CMD_GET_SETTINGS    0x03
 #define SA_CMD_SET_POWER       0x05
 #define SA_CMD_SET_FREQ        0x09
-#define SA_RESPONSE_TIMEOUT_MS 100
+#define SA_RESPONSE_TIMEOUT_MS 300
 
 // Internal SA response struct — not part of the public protocol interface
 struct SaSettings {
@@ -26,11 +26,11 @@ public:
     bool setPower(uint8_t powerIndex, VtxStatus& out) override;
     bool setPitMode(bool enable, VtxStatus& out) override;
 
-    static uint8_t   crc8dvb(const uint8_t* data, size_t len);
-    static size_t    buildSetFreqFrame(uint8_t* frame, size_t frameSize, uint16_t freqMhz);
-    static size_t    buildSetPowerFrame(uint8_t* frame, size_t frameSize, uint8_t powerIndex);
-    static size_t    buildGetSettingsFrame(uint8_t* frame, size_t frameSize);
-    static bool      parseSettingsBuffer(const uint8_t* buf, size_t bufLen, SaSettings& out);
+    static uint8_t   crc8dvb(const uint8_t* data, size_t data_len, uint8_t crc_seed = 0);
+    static size_t    buildSetFreqFrame(uint8_t* frame, size_t frame_capacity, uint16_t freqMhz);
+    static size_t    buildSetPowerFrame(uint8_t* frame, size_t frame_capacity, uint8_t powerIndex);
+    static size_t    buildGetSettingsFrame(uint8_t* frame, size_t frame_capacity);
+    static bool      parseSettingsBuffer(const uint8_t* response_buf, size_t response_len, SaSettings& out);
     static VtxStatus toVtxStatus(const SaSettings& sa); // public for unit tests
 
 private:
