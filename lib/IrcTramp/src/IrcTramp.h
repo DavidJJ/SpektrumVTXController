@@ -8,4 +8,5 @@ public:
     bool setFrequency(uint16_t, VtxStatus&) override { return false; }
     bool setPower(uint8_t, VtxStatus&) override      { return false; }
     bool setPitMode(bool, VtxStatus&) override       { return false; }
+    bool setChannel(uint8_t, uint8_t, VtxStatus&) override { return false; }
 };
