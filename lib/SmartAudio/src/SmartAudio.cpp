@@ -35,6 +35,17 @@ size_t SmartAudio::buildSetPowerFrame(uint8_t* frame, size_t frame_capacity, uin
     return 6;
 }
 
+size_t SmartAudio::buildSetChannelFrame(uint8_t* frame, size_t frame_capacity, uint8_t saChannelByte) {
+    if (frame_capacity < 6) return 0;
+    frame[0] = 0xAA;
+    frame[1] = 0x55;
+    frame[2] = SA_CMD_SET_CHANNEL;
+    frame[3] = 0x01;
+    frame[4] = saChannelByte;
+    frame[5] = crc8dvb(&frame[0], 5);
+    return 6;
+}
+
 size_t SmartAudio::buildGetSettingsFrame(uint8_t* frame, size_t frame_capacity) {
     if (frame_capacity < 5) return 0;
     frame[0] = 0xAA;
@@ -46,18 +57,24 @@ size_t SmartAudio::buildGetSettingsFrame(uint8_t* frame, size_t frame_capacity) 
 }
 
 bool SmartAudio::parseSettingsBuffer(const uint8_t* response_buf, size_t response_len, SaSettings& out) {
+    // Buffer layout (Betaflight sa_rbuf): [cmd][len][channel][power][opMode][freq_hi][freq_lo][crc]
     if (response_len < 8) return false;
+
+    const uint8_t cmd         = response_buf[0];
     const uint8_t payload_len = response_buf[1];
+
+    if (cmd != SA_RSP_GET_SETTINGS_V1 &&
+        cmd != SA_RSP_GET_SETTINGS_V2 &&
+        cmd != SA_RSP_GET_SETTINGS_V21) return false;
     if (payload_len != 5 && payload_len != 6) return false;
     if (response_len != static_cast<size_t>(payload_len + 3)) return false;
 
-    // CRC covers full frame: [0xAA, 0x55, cmd, len, payload] — same as request CRC scope
-    static const uint8_t preamble[2] = {0xAA, 0x55};
-    const uint8_t preamble_crc  = crc8dvb(preamble, 2);
-    const uint8_t expected_crc  = crc8dvb(response_buf, payload_len + 2, preamble_crc);
+    // CRC covers [cmd][len][payload] only — preamble not included (matches Betaflight CRC8 check)
+    const uint8_t expected_crc = crc8dvb(response_buf, payload_len + 2);
     if (response_buf[payload_len + 2] != expected_crc) return false;
 
-    out.saVersion  = (payload_len == 6) ? 21 : 2;
+    out.saVersion  = (cmd == SA_RSP_GET_SETTINGS_V21) ? 21 :
+                     (cmd == SA_RSP_GET_SETTINGS_V2)  ?  2 : 1;
     out.channel    = response_buf[2];
     out.powerIndex = response_buf[3];
     out.opMode     = response_buf[4];
@@ -80,8 +97,7 @@ VtxStatus SmartAudio::toVtxStatus(const SaSettings& sa) {
 #include <Arduino.h>
 #include "pins.h"
 
-// Mirror SRXL2's half-duplex approach: HardwareSerial with the same pin for TX and RX.
-// The Arduino ESP32 framework handles GPIO matrix routing internally.
+// SA is a single-wire half-duplex bus. TX and RX share GPIO3 via the GPIO matrix.
 static HardwareSerial saSerial(1);  // UART1
 
 static void logHexPacket(const char* label, const uint8_t* buf, size_t len) {
@@ -92,13 +108,13 @@ static void logHexPacket(const char* label, const uint8_t* buf, size_t len) {
 }
 
 void SmartAudio::begin() {
-    saSerial.begin(4800, SERIAL_8N2, PIN_SMARTAUDIO, PIN_SMARTAUDIO);
+    saSerial.begin(4800, SERIAL_8N2, PIN_SMARTAUDIO_RX, PIN_SMARTAUDIO_TX);
 }
 
 void SmartAudio::sendFrame(const uint8_t* frame, size_t frame_len) {
     saSerial.write(frame, frame_len);
     saSerial.flush();
-    // Discard the half-duplex echo of our own TX bytes.
+    // Discard the loopback echo: TX wire is physically tied to RX wire, so our own bytes appear on RX.
     const uint32_t echo_deadline = millis() + 10;
     uint8_t echo_buf[16]         = {};
     size_t  echo_bytes_discarded = 0;
@@ -120,12 +136,13 @@ bool SmartAudio::parseResponse(SaSettings& out) {
     }
     logHexPacket("[SA] parseResponse: read", rx_buf, bytes_received);
 
-    // Scan for 0xAA 0x55 preamble anywhere in the received data.
+    // Scan for 0xAA 0x55 preamble; pass the post-preamble bytes to parseSettingsBuffer.
+    // Betaflight's saReceiveFrame strips preamble before parsing (sa_rbuf = [cmd][len][payload]).
     for (int scan_pos = 0; scan_pos + 1 < static_cast<int>(bytes_received); scan_pos++) {
         if (rx_buf[scan_pos] != 0xAA || rx_buf[scan_pos + 1] != 0x55) continue;
-        const uint8_t* frame_start          = &rx_buf[scan_pos];
-        const int      bytes_after_preamble = static_cast<int>(bytes_received) - scan_pos;
-        if (bytes_after_preamble < 8) break;
+        const uint8_t* frame_start          = &rx_buf[scan_pos + 2];  // skip AA 55
+        const int      bytes_after_preamble = static_cast<int>(bytes_received) - scan_pos - 2;
+        if (bytes_after_preamble < 8) break;  // need cmd+len+5payload+crc minimum
         const bool frame_valid = SmartAudio::parseSettingsBuffer(frame_start, bytes_after_preamble, out);
         if (frame_valid) {
             log_i("[SA] parseResponse: v%u freq=%u powerIdx=%u",

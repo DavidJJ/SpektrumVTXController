@@ -92,18 +92,17 @@ void test_build_get_settings_frame_crc() {
     TEST_ASSERT_EQUAL_HEX8(0x9F, frame[4]);
 }
 
-// Helper: builds a valid V2 buffer (resp_cmd=0x01, ch=3, power=2, opMode=0, freq=5800)
-// CRC follows Betaflight spec: covers [0xAA, 0x55, cmd, len, payload]
+// Helper: builds a valid V2 buffer — layout [cmd][len][ch][pwr][opMode][fhi][flo][crc]
+// CRC follows Betaflight: covers [cmd][len][payload] only, seed=0 (no preamble)
 static void make_v2_buf(uint8_t* buf) {
-    buf[0] = 0x01;   // RESP_CMD
+    buf[0] = SA_RSP_GET_SETTINGS_V2;  // 0x09
     buf[1] = 0x05;   // LEN (V2)
     buf[2] = 0x03;   // channel
     buf[3] = 0x02;   // powerIndex
     buf[4] = 0x00;   // opMode
     buf[5] = 0x16;   // freq_hi  (5800 = 0x16A8)
     buf[6] = 0xA8;   // freq_lo
-    static const uint8_t preamble[2] = {0xAA, 0x55};
-    buf[7] = SmartAudio::crc8dvb(buf, 7, SmartAudio::crc8dvb(preamble, 2));
+    buf[7] = SmartAudio::crc8dvb(buf, 7);  // seed=0, no preamble
 }
 
 void test_parse_settings_v2_returns_true() {
@@ -128,7 +127,7 @@ void test_parse_settings_v2_fields() {
 
 void test_parse_settings_v21_fields() {
     uint8_t buf[9];
-    buf[0] = 0x01;   // RESP_CMD
+    buf[0] = SA_RSP_GET_SETTINGS_V21;  // 0x11
     buf[1] = 0x06;   // LEN (V2.1)
     buf[2] = 0x03;   // channel
     buf[3] = 0x02;   // powerIndex
@@ -136,8 +135,7 @@ void test_parse_settings_v21_fields() {
     buf[5] = 0x16;   // freq_hi
     buf[6] = 0xA8;   // freq_lo
     buf[7] = 0x19;   // powerDbm = 25
-    static const uint8_t preamble[2] = {0xAA, 0x55};
-    buf[8] = SmartAudio::crc8dvb(buf, 8, SmartAudio::crc8dvb(preamble, 2));
+    buf[8] = SmartAudio::crc8dvb(buf, 8);  // seed=0, no preamble
     SaSettings out{};
     TEST_ASSERT_TRUE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
     TEST_ASSERT_EQUAL_UINT8(21,   out.saVersion);
@@ -153,8 +151,26 @@ void test_parse_settings_bad_crc_returns_false() {
     TEST_ASSERT_FALSE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
 }
 
+void test_parse_settings_v1_fields() {
+    uint8_t buf[8];
+    buf[0] = SA_RSP_GET_SETTINGS_V1;  // 0x01
+    buf[1] = 0x05;   // LEN (V1, same payload layout as V2)
+    buf[2] = 0x05;   // channel
+    buf[3] = 0x10;   // powerIndex
+    buf[4] = 0x00;   // opMode
+    buf[5] = 0x16;   // freq_hi (5800)
+    buf[6] = 0xA8;   // freq_lo
+    buf[7] = SmartAudio::crc8dvb(buf, 7);
+    SaSettings out{};
+    TEST_ASSERT_TRUE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
+    TEST_ASSERT_EQUAL_UINT8(1,    out.saVersion);
+    TEST_ASSERT_EQUAL_UINT8(5,    out.channel);
+    TEST_ASSERT_EQUAL_UINT8(0x10, out.powerIndex);
+    TEST_ASSERT_EQUAL_UINT16(5800, out.freqMhz);
+}
+
 void test_parse_settings_bad_len_returns_false() {
-    uint8_t buf[8] = { 0x01, 0x04, 0x03, 0x02, 0x00, 0x16, 0xA8, 0x00 };
+    uint8_t buf[8] = { SA_RSP_GET_SETTINGS_V1, 0x04, 0x03, 0x02, 0x00, 0x16, 0xA8, 0x00 };
     // LEN=4 is invalid (must be 5 or 6)
     SaSettings out{};
     TEST_ASSERT_FALSE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
@@ -196,6 +212,35 @@ void test_toVtxStatus_sa_v21_fields() {
     TEST_ASSERT_TRUE(v.pitMode);
 }
 
+void test_build_set_channel_frame_length() {
+    uint8_t frame[8];
+    size_t len = SmartAudio::buildSetChannelFrame(frame, sizeof(frame), 32);
+    TEST_ASSERT_EQUAL_UINT(6, len);
+}
+
+void test_build_set_channel_header() {
+    uint8_t frame[8];
+    SmartAudio::buildSetChannelFrame(frame, sizeof(frame), 32);
+    TEST_ASSERT_EQUAL_HEX8(0xAA, frame[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x55, frame[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x07, frame[2]);  // SA_CMD_SET_CHANNEL
+    TEST_ASSERT_EQUAL_HEX8(0x01, frame[3]);  // payload len
+}
+
+void test_build_set_channel_channel_byte() {
+    uint8_t frame[8];
+    // saChannelByte=32: Raceband (Spektrum=1 → SA=4), ch=0 → 4*8+0=32
+    SmartAudio::buildSetChannelFrame(frame, sizeof(frame), 32);
+    TEST_ASSERT_EQUAL_UINT8(32, frame[4]);
+}
+
+void test_build_set_channel_crc_byte() {
+    uint8_t frame[8];
+    SmartAudio::buildSetChannelFrame(frame, sizeof(frame), 32);
+    uint8_t expected = SmartAudio::crc8dvb(&frame[0], 5);
+    TEST_ASSERT_EQUAL_HEX8(expected, frame[5]);
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_crc8_dvb_self_consistent);
@@ -210,6 +255,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_build_get_settings_frame_length);
     RUN_TEST(test_build_get_settings_frame_header);
     RUN_TEST(test_build_get_settings_frame_crc);
+    RUN_TEST(test_parse_settings_v1_fields);
     RUN_TEST(test_parse_settings_v2_returns_true);
     RUN_TEST(test_parse_settings_v2_fields);
     RUN_TEST(test_parse_settings_v21_fields);
@@ -217,5 +263,9 @@ int main(int argc, char **argv) {
     RUN_TEST(test_parse_settings_bad_len_returns_false);
     RUN_TEST(test_toVtxStatus_sa_v2_fields);
     RUN_TEST(test_toVtxStatus_sa_v21_fields);
+    RUN_TEST(test_build_set_channel_frame_length);
+    RUN_TEST(test_build_set_channel_header);
+    RUN_TEST(test_build_set_channel_channel_byte);
+    RUN_TEST(test_build_set_channel_crc_byte);
     return UNITY_END();
 }
