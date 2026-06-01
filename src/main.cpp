@@ -88,6 +88,7 @@ void setup() {
 
     log_i("srxl2 begin");
     srxl2.begin();
+    log_i("srxl2 begin done");
     log_i("vtx begin");
     vtx->begin();
     log_i("vtx begin done");
@@ -166,7 +167,7 @@ void loop() {
         state.powerLevel    = webCmd.powerLevel;
         state.activeFreqMhz = freq;
         VtxStatus vs{};
-        if (vtx->setFrequency(freq, vs)) {
+        if (vtx->setChannel(b, c, vs)) {
             applySettings(state, vs);
             delay(50);
             const uint8_t saIdx = (webCmd.powerLevel < VTX_POWER_LEVELS)

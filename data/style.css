@@ -744,6 +744,17 @@ body {
 }
 .pmap-out-val { text-align: right; }
 
+/* ── Config Save Bar ── */
+.config-save-bar {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  padding: 12px 0 16px;
+  margin-top: 4px;
+}
+.config-save-bar .btn-primary { margin-top: 0; }
+
 code { font-size: 11px; background: var(--elevated); padding: 1px 5px; border-radius: 4px; color: var(--gray-lt); }
 
 /* ── Utility ── */

@@ -278,7 +278,17 @@ function togglePassVis(id, btn) {
 // ── Config Tab ────────────────────────────────────────────────────
 function saveProtocol() {
   cfg.protocol = document.getElementById('vtxProtocol').value;
-  postConfig().catch(function(){});
+}
+
+async function saveConfig() {
+  cfg.protocol = document.getElementById('vtxProtocol').value;
+  var msg = document.getElementById('configMsg');
+  try {
+    var res = await postConfig();
+    showMsg(msg, res.ok ? 'ok' : 'err', res.ok ? 'Config saved.' : 'Error: ' + res.status);
+  } catch (err) {
+    showMsg(msg, 'err', 'Network error');
+  }
 }
 
 function renderBandGroups() {

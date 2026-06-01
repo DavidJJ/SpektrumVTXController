@@ -14,6 +14,7 @@ public:
     virtual ~VtxProtocol() = default;
     virtual void begin() = 0;
     virtual bool getSettings(VtxStatus& out) = 0;
+    virtual bool setChannel(uint8_t band, uint8_t channel, VtxStatus& out) = 0;
     virtual bool setFrequency(uint16_t freqMhz, VtxStatus& out) = 0;
     virtual bool setPower(uint8_t powerIndex, VtxStatus& out) = 0;
     virtual bool setPitMode(bool enable, VtxStatus& out) = 0;
