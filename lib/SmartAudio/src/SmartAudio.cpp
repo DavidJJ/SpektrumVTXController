@@ -42,7 +42,7 @@ size_t SmartAudio::buildSetChannelFrame(uint8_t* frame, size_t frame_capacity, u
     frame[2] = SA_CMD_SET_CHANNEL;
     frame[3] = 0x01;
     frame[4] = saChannelByte;
-    frame[5] = crc8dvb(&frame[0], 5);
+    frame[5] = crc8dvb(&frame[0], 5);  // CRC over full frame per Betaflight spec
     return 6;
 }
 
@@ -199,9 +199,9 @@ bool SmartAudio::setPitMode(bool enable, VtxStatus& out) {
 }
 
 bool SmartAudio::setChannel(uint8_t band, uint8_t channel, VtxStatus& out) {
+    if (band >= 5) return false;
     static const uint8_t SA_BAND[5] = {3, 4, 2, 1, 0};
-    const uint8_t sa_band = (band < 5) ? SA_BAND[band] : band;
-    const uint8_t sa_ch   = sa_band * 8 + channel;
+    const uint8_t sa_ch = SA_BAND[band] * 8 + channel;
     uint8_t frame[8];
     const size_t frame_len = buildSetChannelFrame(frame, sizeof(frame), sa_ch);
     sendFrame(frame, frame_len);
