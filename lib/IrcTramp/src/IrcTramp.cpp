@@ -4,7 +4,9 @@
 IrcTramp::IrcTramp(const VtxConfig& cfg) : _cfg(cfg) {}
 
 uint8_t IrcTramp::checksum(const uint8_t* frame) {
-    return 0;  // TODO
+    uint8_t ck = 0;
+    for (int i = 1; i < 14; i++) ck += frame[i];
+    return ck;
 }
 
 void IrcTramp::buildFrame(uint8_t* frame, uint8_t cmd, uint16_t param) {
@@ -21,12 +23,6 @@ VtxStatus IrcTramp::toVtxStatus(const TrampSettings& ts) const {
     return VtxStatus{};  // TODO
 }
 
-#ifndef UNIT_TEST
-#include <Arduino.h>
-#include "pins.h"
-
-static HardwareSerial trampSerial(1);
-
 void IrcTramp::begin() {}
 void IrcTramp::sendFrame(const uint8_t* frame) { (void)frame; }
 bool IrcTramp::parseResponse(TrampSettings& ts) { (void)ts; return false; }
@@ -35,4 +31,12 @@ bool IrcTramp::setFrequency(uint16_t f, VtxStatus& out)             { (void)f; (
 bool IrcTramp::setPower(uint8_t i, VtxStatus& out)                  { (void)i; (void)out; return false; }
 bool IrcTramp::setPitMode(bool e, VtxStatus& out)                   { (void)e; (void)out; return false; }
 bool IrcTramp::setChannel(uint8_t b, uint8_t c, VtxStatus& out)    { (void)b; (void)c; (void)out; return false; }
+
+#ifndef UNIT_TEST
+#include <Arduino.h>
+#include "pins.h"
+
+static HardwareSerial trampSerial(1);
+
+// Non-test implementations could be added here if needed
 #endif
