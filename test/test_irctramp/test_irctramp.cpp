@@ -145,8 +145,7 @@ void test_parse_config_response_bad_checksum() {
 void test_parse_config_response_wrong_sync_start() {
     uint8_t buf[TRAMP_FRAME_LEN];
     make_v_response(buf, 5800, 200, false);
-    buf[0] = 0xAA;  // wrong sync start
-    buf[14] = IrcTramp::checksum(buf);  // recompute so only sync is wrong
+    buf[0] = 0xAA;  // wrong sync start (byte 0 is not in checksum range, so checksum stays valid)
     TrampSettings ts{};
     TEST_ASSERT_FALSE(IrcTramp::parseConfigResponse(buf, ts));
 }
