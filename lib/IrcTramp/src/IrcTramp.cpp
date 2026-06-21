@@ -20,8 +20,14 @@ void IrcTramp::buildFrame(uint8_t* frame, uint8_t cmd, uint16_t param) {
 }
 
 bool IrcTramp::parseConfigResponse(const uint8_t* frame, TrampSettings& out) {
-    (void)frame; (void)out;
-    return false;  // TODO
+    if (frame[0]  != TRAMP_SYNC_START)     return false;
+    if (frame[1]  != TRAMP_CMD_GET_CONFIG) return false;
+    if (frame[15] != TRAMP_SYNC_STOP)      return false;
+    if (frame[14] != checksum(frame))      return false;
+    out.freqMhz     = static_cast<uint16_t>(frame[2]) | (static_cast<uint16_t>(frame[3]) << 8);
+    out.confPowerMw = static_cast<uint16_t>(frame[4]) | (static_cast<uint16_t>(frame[5]) << 8);
+    out.pitMode     = frame[7] != 0;
+    return true;
 }
 
 VtxStatus IrcTramp::toVtxStatus(const TrampSettings& ts) const {

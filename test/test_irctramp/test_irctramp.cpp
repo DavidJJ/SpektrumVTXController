@@ -6,6 +6,21 @@
 void setUp() {}
 void tearDown() {}
 
+// Builds a valid 'v' response frame for testing parseConfigResponse
+static void make_v_response(uint8_t* buf, uint16_t freqMhz, uint16_t powerMw, bool pitMode) {
+    memset(buf, 0, TRAMP_FRAME_LEN);
+    buf[0]  = 0x0F;
+    buf[1]  = 'v';
+    buf[2]  = freqMhz  & 0xFF;
+    buf[3]  = (freqMhz  >> 8) & 0xFF;
+    buf[4]  = powerMw  & 0xFF;
+    buf[5]  = (powerMw  >> 8) & 0xFF;
+    buf[6]  = 0x00;  // controlMode
+    buf[7]  = pitMode ? 0x01 : 0x00;
+    buf[14] = IrcTramp::checksum(buf);
+    buf[15] = 0x00;
+}
+
 void test_checksum_get_config_frame() {
     // 'v' frame: byte1='v'=0x76, bytes 2-13=0x00
     // checksum = sum(bytes 1-13) = 0x76
@@ -100,6 +115,59 @@ void test_build_frame_checksum_correct() {
     TEST_ASSERT_EQUAL_HEX8(0x04, frame[14]);
 }
 
+void test_parse_config_response_valid_fields() {
+    uint8_t buf[TRAMP_FRAME_LEN];
+    make_v_response(buf, 5800, 200, false);
+    TrampSettings ts{};
+    TEST_ASSERT_TRUE(IrcTramp::parseConfigResponse(buf, ts));
+    TEST_ASSERT_EQUAL_UINT16(5800, ts.freqMhz);
+    TEST_ASSERT_EQUAL_UINT16(200,  ts.confPowerMw);
+    TEST_ASSERT_FALSE(ts.pitMode);
+}
+
+void test_parse_config_response_pit_mode_on() {
+    uint8_t buf[TRAMP_FRAME_LEN];
+    make_v_response(buf, 5658, 100, true);
+    TrampSettings ts{};
+    TEST_ASSERT_TRUE(IrcTramp::parseConfigResponse(buf, ts));
+    TEST_ASSERT_EQUAL_UINT16(5658, ts.freqMhz);
+    TEST_ASSERT_TRUE(ts.pitMode);
+}
+
+void test_parse_config_response_bad_checksum() {
+    uint8_t buf[TRAMP_FRAME_LEN];
+    make_v_response(buf, 5800, 200, false);
+    buf[14] ^= 0xFF;  // corrupt checksum
+    TrampSettings ts{};
+    TEST_ASSERT_FALSE(IrcTramp::parseConfigResponse(buf, ts));
+}
+
+void test_parse_config_response_wrong_sync_start() {
+    uint8_t buf[TRAMP_FRAME_LEN];
+    make_v_response(buf, 5800, 200, false);
+    buf[0] = 0xAA;  // wrong sync start
+    buf[14] = IrcTramp::checksum(buf);  // recompute so only sync is wrong
+    TrampSettings ts{};
+    TEST_ASSERT_FALSE(IrcTramp::parseConfigResponse(buf, ts));
+}
+
+void test_parse_config_response_wrong_cmd_byte() {
+    uint8_t buf[TRAMP_FRAME_LEN];
+    make_v_response(buf, 5800, 200, false);
+    buf[1] = 'r';  // wrong response type
+    buf[14] = IrcTramp::checksum(buf);
+    TrampSettings ts{};
+    TEST_ASSERT_FALSE(IrcTramp::parseConfigResponse(buf, ts));
+}
+
+void test_parse_config_response_wrong_sync_stop() {
+    uint8_t buf[TRAMP_FRAME_LEN];
+    make_v_response(buf, 5800, 200, false);
+    buf[15] = 0xFF;  // wrong sync stop
+    TrampSettings ts{};
+    TEST_ASSERT_FALSE(IrcTramp::parseConfigResponse(buf, ts));
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_checksum_get_config_frame);
@@ -113,5 +181,11 @@ int main(int argc, char **argv) {
     RUN_TEST(test_build_frame_set_pit_on);
     RUN_TEST(test_build_frame_set_pit_off);
     RUN_TEST(test_build_frame_checksum_correct);
+    RUN_TEST(test_parse_config_response_valid_fields);
+    RUN_TEST(test_parse_config_response_pit_mode_on);
+    RUN_TEST(test_parse_config_response_bad_checksum);
+    RUN_TEST(test_parse_config_response_wrong_sync_start);
+    RUN_TEST(test_parse_config_response_wrong_cmd_byte);
+    RUN_TEST(test_parse_config_response_wrong_sync_stop);
     return UNITY_END();
 }
