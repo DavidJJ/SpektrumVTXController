@@ -68,6 +68,7 @@ void IrcTramp::begin() {
 void IrcTramp::sendFrame(const uint8_t* frame) {
     trampSerial.write(frame, TRAMP_FRAME_LEN);
     trampSerial.flush();
+    log_i("[Tramp] sent cmd=0x%02X", frame[1]);
 }
 
 bool IrcTramp::parseResponse(TrampSettings& ts) {
@@ -77,7 +78,10 @@ bool IrcTramp::parseResponse(TrampSettings& ts) {
     while (n < TRAMP_FRAME_LEN && millis() < deadline) {
         if (trampSerial.available()) buf[n++] = trampSerial.read();
     }
-    return parseConfigResponse(buf, ts);
+    const bool ok = parseConfigResponse(buf, ts);
+    log_i("[Tramp] parseResponse: %u bytes, %s freq=%u pit=%d",
+          static_cast<unsigned>(n), ok ? "ok" : "fail", ts.freqMhz, ts.pitMode);
+    return ok;
 }
 
 bool IrcTramp::getSettings(VtxStatus& out) {
@@ -113,6 +117,7 @@ bool IrcTramp::setPower(uint8_t powerIndex, VtxStatus& out) {
 }
 
 bool IrcTramp::setPitMode(bool enable, VtxStatus& out) {
+    // 'I' command: active=1 means RF on (pit off), active=0 means RF off (pit on)
     uint8_t frame[TRAMP_FRAME_LEN];
     buildFrame(frame, TRAMP_CMD_SET_ACTIVE, enable ? 0 : 1);
     sendFrame(frame);
