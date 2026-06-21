@@ -159,5 +159,5 @@ File: `test/test_irctramp/test_irctramp.cpp`, native environment.
 ## Out of Scope
 
 - Tramp `'r'` (device limits) and `'s'` (temperature) responses — not needed for VtxProtocol interface
-- Retry logic / state machine — this project sends one command and reads one response, same as SmartAudio
+- Retry logic / state machine — this project sends one command and reads one response, same as SmartAudio. Betaflight's async state machine exists because it never blocks; our synchronous model doesn't need it. Future RTOS migration will be the natural point to introduce async retry.
 - Race lock handling
