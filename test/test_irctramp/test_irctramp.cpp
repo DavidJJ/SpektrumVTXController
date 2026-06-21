@@ -35,10 +35,83 @@ void test_checksum_excludes_byte0() {
     TEST_ASSERT_EQUAL_HEX8(IrcTramp::checksum(frameA), IrcTramp::checksum(frameB));
 }
 
+void test_build_frame_sync_bytes() {
+    uint8_t frame[TRAMP_FRAME_LEN];
+    IrcTramp::buildFrame(frame, TRAMP_CMD_GET_CONFIG);
+    TEST_ASSERT_EQUAL_HEX8(0x0F, frame[0]);   // sync start
+    TEST_ASSERT_EQUAL_HEX8(0x00, frame[15]);  // sync stop
+}
+
+void test_build_frame_get_config_cmd() {
+    uint8_t frame[TRAMP_FRAME_LEN];
+    IrcTramp::buildFrame(frame, TRAMP_CMD_GET_CONFIG);
+    TEST_ASSERT_EQUAL_HEX8('v', frame[1]);
+}
+
+void test_build_frame_get_config_payload_zeros() {
+    uint8_t frame[TRAMP_FRAME_LEN];
+    IrcTramp::buildFrame(frame, TRAMP_CMD_GET_CONFIG);
+    for (int i = 2; i <= 13; i++) {
+        TEST_ASSERT_EQUAL_HEX8(0x00, frame[i]);
+    }
+}
+
+void test_build_frame_set_freq_encoding() {
+    // 5800 MHz = 0x16A8 little-endian: byte2=0xA8, byte3=0x16
+    uint8_t frame[TRAMP_FRAME_LEN];
+    IrcTramp::buildFrame(frame, TRAMP_CMD_SET_FREQ, 5800);
+    TEST_ASSERT_EQUAL_HEX8('F',  frame[1]);
+    TEST_ASSERT_EQUAL_HEX8(0xA8, frame[2]);
+    TEST_ASSERT_EQUAL_HEX8(0x16, frame[3]);
+    for (int i = 4; i <= 13; i++) TEST_ASSERT_EQUAL_HEX8(0x00, frame[i]);
+}
+
+void test_build_frame_set_power_encoding() {
+    // 200 mW = 0x00C8 little-endian: byte2=0xC8, byte3=0x00
+    uint8_t frame[TRAMP_FRAME_LEN];
+    IrcTramp::buildFrame(frame, TRAMP_CMD_SET_POWER, 200);
+    TEST_ASSERT_EQUAL_HEX8('P',  frame[1]);
+    TEST_ASSERT_EQUAL_HEX8(0xC8, frame[2]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, frame[3]);
+}
+
+void test_build_frame_set_pit_on() {
+    // pit mode on → active=0
+    uint8_t frame[TRAMP_FRAME_LEN];
+    IrcTramp::buildFrame(frame, TRAMP_CMD_SET_ACTIVE, 0);
+    TEST_ASSERT_EQUAL_HEX8('I',  frame[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, frame[2]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, frame[3]);
+}
+
+void test_build_frame_set_pit_off() {
+    // pit mode off → active=1
+    uint8_t frame[TRAMP_FRAME_LEN];
+    IrcTramp::buildFrame(frame, TRAMP_CMD_SET_ACTIVE, 1);
+    TEST_ASSERT_EQUAL_HEX8('I',  frame[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x01, frame[2]);
+    TEST_ASSERT_EQUAL_HEX8(0x00, frame[3]);
+}
+
+void test_build_frame_checksum_correct() {
+    uint8_t frame[TRAMP_FRAME_LEN];
+    IrcTramp::buildFrame(frame, TRAMP_CMD_SET_FREQ, 5800);
+    // checksum = 'F' + 0xA8 + 0x16 = 0x46+0xA8+0x16 = 0x104 → 0x04
+    TEST_ASSERT_EQUAL_HEX8(0x04, frame[14]);
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_checksum_get_config_frame);
     RUN_TEST(test_checksum_set_freq_frame);
     RUN_TEST(test_checksum_excludes_byte0);
+    RUN_TEST(test_build_frame_sync_bytes);
+    RUN_TEST(test_build_frame_get_config_cmd);
+    RUN_TEST(test_build_frame_get_config_payload_zeros);
+    RUN_TEST(test_build_frame_set_freq_encoding);
+    RUN_TEST(test_build_frame_set_power_encoding);
+    RUN_TEST(test_build_frame_set_pit_on);
+    RUN_TEST(test_build_frame_set_pit_off);
+    RUN_TEST(test_build_frame_checksum_correct);
     return UNITY_END();
 }

@@ -10,7 +10,13 @@ uint8_t IrcTramp::checksum(const uint8_t* frame) {
 }
 
 void IrcTramp::buildFrame(uint8_t* frame, uint8_t cmd, uint16_t param) {
-    (void)frame; (void)cmd; (void)param;  // TODO
+    memset(frame, 0, TRAMP_FRAME_LEN);
+    frame[0]  = TRAMP_SYNC_START;
+    frame[1]  = cmd;
+    frame[2]  = param & 0xFF;
+    frame[3]  = (param >> 8) & 0xFF;
+    frame[14] = checksum(frame);
+    frame[15] = TRAMP_SYNC_STOP;
 }
 
 bool IrcTramp::parseConfigResponse(const uint8_t* frame, TrampSettings& out) {
