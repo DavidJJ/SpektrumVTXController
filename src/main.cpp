@@ -22,7 +22,7 @@ WebUI       web_ui;
 Srxl2       srxl2;
 
 static SmartAudio saDriver;
-static IrcTramp   trampDriver;
+static IrcTramp   trampDriver(config);
 static OpenVtx    openVtxDriver;
 static HdZero     hdZeroDriver;
 
@@ -93,13 +93,15 @@ void setup() {
     vtx->begin();
     log_i("vtx begin done");
 
-    for (int i = 0; i < 3 && !state.vtxSettingsValid; i++) {
+    while (!state.vtxSettingsValid){
+        //loop until vtxSettings are valid.
         VtxStatus vs{};
         if (vtx->getSettings(vs)) {
             applySettings(state, vs);
             state.vtxLastRxMs = millis();
-        } else if (i < 2) {
-            delay(200);
+        } else {
+            //wait a quarter second between attempts.
+            delay(250);
         }
     }
 
