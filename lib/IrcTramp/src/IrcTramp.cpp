@@ -46,20 +46,84 @@ VtxStatus IrcTramp::toVtxStatus(const TrampSettings& ts) const {
     return v;
 }
 
+#ifdef UNIT_TEST
 void IrcTramp::begin() {}
 void IrcTramp::sendFrame(const uint8_t* frame) { (void)frame; }
 bool IrcTramp::parseResponse(TrampSettings& ts) { (void)ts; return false; }
-bool IrcTramp::getSettings(VtxStatus& out)                          { (void)out; return false; }
-bool IrcTramp::setFrequency(uint16_t f, VtxStatus& out)             { (void)f; (void)out; return false; }
-bool IrcTramp::setPower(uint8_t i, VtxStatus& out)                  { (void)i; (void)out; return false; }
-bool IrcTramp::setPitMode(bool e, VtxStatus& out)                   { (void)e; (void)out; return false; }
-bool IrcTramp::setChannel(uint8_t b, uint8_t c, VtxStatus& out)    { (void)b; (void)c; (void)out; return false; }
-
-#ifndef UNIT_TEST
+bool IrcTramp::getSettings(VtxStatus& out)                       { (void)out; return false; }
+bool IrcTramp::setFrequency(uint16_t f, VtxStatus& out)          { (void)f; (void)out; return false; }
+bool IrcTramp::setPower(uint8_t i, VtxStatus& out)               { (void)i; (void)out; return false; }
+bool IrcTramp::setPitMode(bool e, VtxStatus& out)                { (void)e; (void)out; return false; }
+bool IrcTramp::setChannel(uint8_t b, uint8_t c, VtxStatus& out) { (void)b; (void)c; (void)out; return false; }
+#else
 #include <Arduino.h>
 #include "pins.h"
 
-static HardwareSerial trampSerial(1);
+static HardwareSerial trampSerial(1);  // UART1, shared with SmartAudio (only one active at a time)
 
-// Non-test implementations could be added here if needed
+void IrcTramp::begin() {
+    trampSerial.begin(9600, SERIAL_8N1, PIN_VTXOUTPUT_RX, PIN_VTXOUTPUT_TX);
+}
+
+void IrcTramp::sendFrame(const uint8_t* frame) {
+    trampSerial.write(frame, TRAMP_FRAME_LEN);
+    trampSerial.flush();
+}
+
+bool IrcTramp::parseResponse(TrampSettings& ts) {
+    uint8_t buf[TRAMP_FRAME_LEN] = {};
+    size_t  n                    = 0;
+    const uint32_t deadline      = millis() + TRAMP_RESPONSE_TIMEOUT_MS;
+    while (n < TRAMP_FRAME_LEN && millis() < deadline) {
+        if (trampSerial.available()) buf[n++] = trampSerial.read();
+    }
+    return parseConfigResponse(buf, ts);
+}
+
+bool IrcTramp::getSettings(VtxStatus& out) {
+    uint8_t frame[TRAMP_FRAME_LEN];
+    buildFrame(frame, TRAMP_CMD_GET_CONFIG);
+    sendFrame(frame);
+    TrampSettings ts{};
+    if (!parseResponse(ts)) return false;
+    out = toVtxStatus(ts);
+    return true;
+}
+
+bool IrcTramp::setFrequency(uint16_t freqMhz, VtxStatus& out) {
+    uint8_t frame[TRAMP_FRAME_LEN];
+    buildFrame(frame, TRAMP_CMD_SET_FREQ, freqMhz);
+    sendFrame(frame);
+    TrampSettings ts{};
+    if (!parseResponse(ts)) return false;
+    out = toVtxStatus(ts);
+    return true;
+}
+
+bool IrcTramp::setPower(uint8_t powerIndex, VtxStatus& out) {
+    if (powerIndex >= VTX_POWER_LEVELS) return false;
+    const uint16_t mw = _cfg.vtxPowerMap[powerIndex].outputValue;
+    uint8_t frame[TRAMP_FRAME_LEN];
+    buildFrame(frame, TRAMP_CMD_SET_POWER, mw);
+    sendFrame(frame);
+    TrampSettings ts{};
+    if (!parseResponse(ts)) return false;
+    out = toVtxStatus(ts);
+    return true;
+}
+
+bool IrcTramp::setPitMode(bool enable, VtxStatus& out) {
+    uint8_t frame[TRAMP_FRAME_LEN];
+    buildFrame(frame, TRAMP_CMD_SET_ACTIVE, enable ? 0 : 1);
+    sendFrame(frame);
+    TrampSettings ts{};
+    if (!parseResponse(ts)) return false;
+    out = toVtxStatus(ts);
+    return true;
+}
+
+bool IrcTramp::setChannel(uint8_t band, uint8_t channel, VtxStatus& out) {
+    if (band >= VTX_NUM_BANDS || channel >= VTX_NUM_CHANNELS) return false;
+    return setFrequency(_cfg.freqTable[band][channel], out);
+}
 #endif
