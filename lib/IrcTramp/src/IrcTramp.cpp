@@ -5,7 +5,7 @@ IrcTramp::IrcTramp(const VtxConfig& cfg) : _cfg(cfg) {}
 
 uint8_t IrcTramp::checksum(const uint8_t* frame) {
     uint8_t ck = 0;
-    for (int i = 1; i < 14; i++) ck += frame[i];
+    for (int i = 1; i < TRAMP_FRAME_LEN - 2; i++) ck += frame[i];
     return ck;
 }
 
