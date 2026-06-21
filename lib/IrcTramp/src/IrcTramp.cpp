@@ -31,8 +31,19 @@ bool IrcTramp::parseConfigResponse(const uint8_t* frame, TrampSettings& out) {
 }
 
 VtxStatus IrcTramp::toVtxStatus(const TrampSettings& ts) const {
-    (void)ts;
-    return VtxStatus{};  // TODO
+    VtxStatus v{};
+    v.freqMhz         = ts.freqMhz;
+    v.pitMode         = ts.pitMode;
+    v.powerDbm        = 0;
+    v.protocolVersion = 0;
+    v.powerIndex      = 0;
+    for (uint8_t i = 0; i < VTX_POWER_LEVELS; i++) {
+        if (_cfg.vtxPowerMap[i].outputValue == ts.confPowerMw) {
+            v.powerIndex = i;
+            break;
+        }
+    }
+    return v;
 }
 
 void IrcTramp::begin() {}
