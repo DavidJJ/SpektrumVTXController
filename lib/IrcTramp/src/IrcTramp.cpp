@@ -66,22 +66,39 @@ void IrcTramp::begin() {
 }
 
 void IrcTramp::sendFrame(const uint8_t* frame) {
+    // Flush stale RX bytes before sending; our TX echoes on RX (single-wire half-duplex).
+    while (trampSerial.available()) trampSerial.read();
     trampSerial.write(frame, TRAMP_FRAME_LEN);
     trampSerial.flush();
     log_i("[Tramp] sent cmd=0x%02X", frame[1]);
 }
 
 bool IrcTramp::parseResponse(TrampSettings& ts) {
-    uint8_t buf[TRAMP_FRAME_LEN] = {};
-    size_t  n                    = 0;
-    const uint32_t deadline      = millis() + TRAMP_RESPONSE_TIMEOUT_MS;
-    while (n < TRAMP_FRAME_LEN && millis() < deadline) {
-        if (trampSerial.available()) buf[n++] = trampSerial.read();
+    const uint32_t deadline = millis() + TRAMP_RESPONSE_TIMEOUT_MS;
+
+    // Single-wire half-duplex: our TX echoes on RX before the VTX replies.
+    // Read up to two frames; the first is typically the echo of our own command.
+    // Set-command echoes fail parseConfigResponse (byte[1] != 'v').
+    // Get-config echoes pass structural validation but have freqMhz == 0.
+    for (int attempt = 0; attempt < 2; attempt++) {
+        uint8_t buf[TRAMP_FRAME_LEN] = {};
+        size_t n = 0;
+        while (n < TRAMP_FRAME_LEN && millis() < deadline) {
+            if (trampSerial.available()) buf[n++] = trampSerial.read();
+        }
+        if (n < TRAMP_FRAME_LEN) {
+            log_i("[Tramp] parseResponse: timeout (attempt %d, %u bytes)", attempt, (unsigned)n);
+            return false;
+        }
+        TrampSettings tmp{};
+        if (parseConfigResponse(buf, tmp) && tmp.freqMhz != 0) {
+            ts = tmp;
+            log_i("[Tramp] parseResponse ok freq=%u pit=%d", ts.freqMhz, ts.pitMode);
+            return true;
+        }
     }
-    const bool ok = parseConfigResponse(buf, ts);
-    log_i("[Tramp] parseResponse: %u bytes, %s freq=%u pit=%d",
-          static_cast<unsigned>(n), ok ? "ok" : "fail", ts.freqMhz, ts.pitMode);
-    return ok;
+    log_i("[Tramp] parseResponse: no valid VTX response");
+    return false;
 }
 
 bool IrcTramp::getSettings(VtxStatus& out) {
