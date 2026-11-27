@@ -42,4 +42,6 @@ PlatformIO convention: reusable drivers/components go in `lib/<ComponentName>/sr
 
 - Framework is Arduino (via PlatformIO on ESP-IDF), so FreeRTOS primitives are available
 - Wi-Fi TX power can be tuned — see notes in `SpketrumVTXControllerVault/RawDocs/ESP32-C3-OLED_notes.md`
-- Project is early-stage; no VTX control logic is implemented yet
+- UART pins live in `include/pins.h`: SRXL2 on GPIO1 (TX) / GPIO0 (RX), VTX on GPIO3 (TX) / GPIO4 (RX); each TX/RX pair is tied to one half-duplex wire
+- VTX drivers implement `VtxProtocol` (SmartAudio and IRC Tramp work; OpenVTX and HDZero are placeholders). `VtxController` owns all command/retry/link logic and is unit-tested in the `native` env with a fake VTX
+- A global gitignore with a bare `lib` pattern (common in Python templates) hides this repo's `lib/`; use `git add -f` for new files there

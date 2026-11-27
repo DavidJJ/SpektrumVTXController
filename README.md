@@ -13,10 +13,12 @@ OLED — [AliExpress listing](https://www.aliexpress.us/item/3256807743067544.ht
 
 ### Pin Assignments
 
-| GPIO | Function                                      |
-|------|-----------------------------------------------|
-| 3    | SmartAudio TX/RX (half-duplex, 4800 baud)     |
-| 4    | SRXL2 RX from Spektrum receiver (115200 baud) |
+| GPIO | Function                                           |
+|------|----------------------------------------------------|
+| 0    | SRXL2 RX (UART0, 115200 baud)                      |
+| 1    | SRXL2 TX (UART0) — telemetry back to the receiver  |
+| 3    | VTX TX (UART1; SmartAudio 4800 / Tramp 9600 baud)  |
+| 4    | VTX RX (UART1)                                     |
 | 5    | OLED SDA                                      |
 | 6    | OLED SCL                                      |
 | 8    | Blue LED (active low, built-in)               |
@@ -25,12 +27,16 @@ OLED — [AliExpress listing](https://www.aliexpress.us/item/3256807743067544.ht
 ### Wiring
 
 ```
-Spektrum receiver  ────────────► GPIO4   (SRXL2 in)
-GPIO3 ─────────────────────────► VTX SmartAudio pad
+GPIO1 (TX) ──┬──── Spektrum receiver SRXL2 signal
+GPIO0 (RX) ──┘
+
+GPIO3 (TX) ──┬──── VTX SmartAudio / Tramp pad
+GPIO4 (RX) ──┘
 ```
 
-GPIO3 is a single half-duplex wire — connect it directly to the VTX SmartAudio pad with no resistor.
-The UART is configured with the same pin for TX and RX; loopback echo is handled in firmware.
+Both buses are single-wire half-duplex. Each UART's TX and RX pins are tied together and
+to the signal wire, so the firmware hears its own transmissions; that echo is discarded in
+firmware.
 
 Connect ESP32 GND, receiver GND, and VTX GND together. The VTX can be powered separately.
 

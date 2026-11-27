@@ -6,12 +6,12 @@ The IRC Tramp protocol is a serial protocol for controlling FPV video transmitte
 
 ## UART Configuration
 
-| Parameter | Value |
-|-----------|-------|
-| Baud rate | 9600 |
-| Data bits | 8 |
-| Parity    | None |
-| Stop bits | 1 |
+| Parameter | Value                                     |
+|-----------|-------------------------------------------|
+| Baud rate | 9600                                      |
+| Data bits | 8                                         |
+| Parity    | None                                      |
+| Stop bits | 1                                         |
 | Direction | Half-duplex, single wire (`SERIAL_BIDIR`) |
 
 Tramp uses a single shared wire for both transmit and receive. When the host sends a command frame, those 16 bytes echo back on the receive line before the VTX response arrives. The host must detect and discard the echo. See the Responses section for how Betaflight handles this.
@@ -134,7 +134,7 @@ Disable pit mode (active = 1):
 
 ## Responses (VTX → Host)
 
-The VTX responds to all commands with one of three response frame types. The response type is identified by byte 1. All responses are 16 bytes with the same sync start (0x0F), checksum at byte 14, and sync stop (0x00) at byte 15.
+The VTX only responds to the query commands (`'v'`, `'r'`, `'s'`), with one of three response frame types. Set commands (`'F'`, `'P'`, `'I'`) get no reply: Betaflight sends the set, waits `TRAMP_MIN_REQUEST_PERIOD_US`, then queries `'v'` to confirm it took (`vtx_tramp.c`, `TRAMP_STATUS_ONLINE_CONFIG`). The response type is identified by byte 1. All responses are 16 bytes with the same sync start (0x0F), checksum at byte 14, and sync stop (0x00) at byte 15.
 
 A response is valid when all of the following are true:
 1. `frame[0] == 0x0F`
@@ -153,7 +153,7 @@ Betaflight (`vtx_tramp.c:trampReceive`) handles this in two ways depending on th
 
 ### Config Response — `'v'` (0x76)
 
-Sent in response to any command (get config, set frequency, set power, set active state).
+Sent in response to a Get Config query (`'v'`). Set commands get no response; query `'v'` afterwards to read the result.
 
 ```
 Byte  0:    0x0F
@@ -217,4 +217,4 @@ Tramp has no native channel or band concept — it operates purely on MHz. A fli
 
 ## Timing
 
-The host sends one command frame and waits up to **200 ms** for a response. This matches Betaflight's `TRAMP_MIN_REQUEST_PERIOD_US`. Betaflight uses a state machine with up to 20 retries (`TRAMP_MAX_RETRIES`) to handle VTXes that miss occasional requests.
+The host sends one query frame and waits up to **200 ms** for a response, and leaves at least 200 ms between commands. This matches Betaflight's `TRAMP_MIN_REQUEST_PERIOD_US`. Betaflight uses a state machine with up to 20 retries (`TRAMP_MAX_RETRIES`) to handle VTXes that miss occasional requests.

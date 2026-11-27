@@ -12,8 +12,8 @@ The builder and flasher is assumed to be technically capable (can wire a board, 
 
 ## Must Do (MVP)
 
-- Receive SRXL2 VTX control frames from a Spektrum receiver via UART (GPIO4, half-duplex)
-- Translate and output SmartAudio commands to a connected VTX via a second UART (GPIO3, half-duplex)
+- Receive SRXL2 VTX control frames from a Spektrum receiver via UART (GPIO0 RX / GPIO1 TX, half-duplex)
+- Translate and output SmartAudio commands to a connected VTX via a second UART (GPIO3 TX / GPIO4 RX, half-duplex)
 - Display current channel, band, power level, and VTX link status on the 72×40 OLED
 - Serve a Wi-Fi web interface for:
     - Configuring the full VTX channel frequency table
@@ -44,9 +44,9 @@ The builder and flasher is assumed to be technically capable (can wire a board, 
     - GPIOs 11–17 reserved for internal SPI flash; not available for application use
     - Strapping pins GPIO0 and GPIO2: usable but avoid signals that could be pulled low at boot
 - **Pin assignments:**
-    - SRXL2 input: GPIO4 (UART0, RX-only, 115200 baud) — single wire from Spektrum receiver
-    - VTX output: GPIO3 (UART1, same pin for TX and RX, baud varies by protocol) — single wire to VTX SmartAudio pad; no
-      external resistor needed
+    - SRXL2: GPIO1 TX + GPIO0 RX (UART0, 115200 baud), both tied to the single SRXL2 wire
+    - VTX output: GPIO3 TX + GPIO4 RX (UART1, baud varies by protocol), both tied to the single wire to the VTX
+      SmartAudio/Tramp pad
 - **License:** AGPL-3.0
 - **Language/toolchain:** C/Arduino via PlatformIO
 
@@ -81,10 +81,10 @@ The builder and flasher is assumed to be technically capable (can wire a board, 
 
 | Protocol            | Direction | Physical layer                       | Baud         |
 |---------------------|-----------|--------------------------------------|--------------|
-| SRXL2               | In        | Half-duplex single-wire UART (GPIO4) | 115200       |
-| SmartAudio          | Out       | Half-duplex single-wire UART (GPIO3) | 4800         |
-| IRC Tramp (planned) | Out       | Half-duplex single-wire UART (GPIO3) | 9600         |
-| MSP (planned)       | Out       | Half-duplex single-wire UART (GPIO3) | configurable |
+| SRXL2               | In        | Half-duplex single-wire UART (GPIO0/1) | 115200       |
+| SmartAudio          | Out       | Half-duplex single-wire UART (GPIO3/4) | 4800         |
+| IRC Tramp           | Out       | Half-duplex single-wire UART (GPIO3/4) | 9600         |
+| MSP (planned)       | Out       | Half-duplex single-wire UART (GPIO3/4) | configurable |
 
 - SRXL2 spec: https://github.com/spektrumrc/srxl2
 - SmartAudio, IRC Tramp, MSP: community-documented protocols
