@@ -41,6 +41,10 @@ Connect ESP32 GND, receiver GND, and VTX GND together. The VTX can be powered se
 - [PlatformIO CLI](https://docs.platformio.org/en/latest/core/installation/index.html) — `pip install platformio`
 - USB cable connected to the board
 
+The ESP32 platform comes from [pioarduino](https://github.com/pioarduino/platform-espressif32)
+(Arduino core 3.x). PlatformIO downloads it automatically on the first build. It ships a
+native Apple Silicon compiler, so no Rosetta 2 is needed on M-series Macs.
+
 ### Build
 
 ```bash
