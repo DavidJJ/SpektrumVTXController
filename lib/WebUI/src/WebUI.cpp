@@ -11,6 +11,7 @@ static const VtxState*  sVtxState = nullptr;
 
 static volatile bool  sVtxCmdPending = false;
 static VtxCmd         sVtxCmd        = {};
+static uint16_t       sVtxSeq        = 0;
 
 static String serializeState(const VtxState& s) {
     JsonDocument doc;
@@ -24,6 +25,7 @@ static String serializeState(const VtxState& s) {
     doc["vtxPowerDbm"]        = s.vtxPowerDbm;
     doc["vtxPitMode"]         = s.vtxPitMode;
     doc["vtxSync"]            = s.vtxSync;
+    doc["reqSeq"]             = s.reqSeq;
     doc["reqFreqMhz"]         = s.reqFreqMhz;
     if (s.reqHasPower) doc["reqPowerValue"] = s.reqPowerValue;
     doc["srxlActive"]         = s.srxlActive;
@@ -104,10 +106,15 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
             cfg->powerLevel = power;
             store->save(*cfg);
 
-            sVtxCmd = {band, ch, power};
+            // The seq lets the page wait for the VTX's answer to *this*
+            // request instead of re-deriving the expected values itself.
+            sVtxSeq = (sVtxSeq == 0xFFFF) ? 1 : sVtxSeq + 1;
+            sVtxCmd = {band, ch, power, sVtxSeq};
             sVtxCmdPending = true;
 
-            req->send(200, "application/json", "{\"ok\":true}");
+            char body[32];
+            snprintf(body, sizeof(body), "{\"ok\":true,\"seq\":%u}", sVtxSeq);
+            req->send(200, "application/json", body);
         }
     );
 

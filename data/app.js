@@ -247,33 +247,39 @@ async function applyVtxSettings() {
       return;
     }
     // The firmware only queued the request; wait for the VTX to report it back.
+    var body = await res.json();
     msg.className   = 'status-msg pending';
     msg.textContent = 'Sent. Waiting for the VTX to confirm…';
-    waitForVtx(msg, cfg.freqTable[cfg.band][cfg.channel],
-               cfg.vtxPowerMap[cfg.powerLevel].outputValue, Date.now() + 8000);
+    waitForVtx(msg, body.seq, Date.now() + 8000);
   } catch (err) {
     showMsg(msg, 'err', 'Network error');
   }
 }
 
-function waitForVtx(msg, freq, power, deadline) {
+// Waits until the state shows the firmware acted on request `seq`, then
+// reports what the VTX itself read back.
+function waitForVtx(msg, seq, deadline) {
   var s = lastState;
-  if (s && s.reqFreqMhz === freq && s.reqPowerValue === power) {
+  if (s && s.reqSeq === seq) {
     if (s.vtxSync === 2) {
       showMsg(msg, 'ok', 'VTX confirmed: ' + freqText(s.vtxFreqMhz) + ', ' + powerLabel(s));
       return;
     }
     if (s.vtxSync === 3) {
-      showMsg(msg, 'err', 'VTX did not accept. It reports ' + freqText(s.vtxFreqMhz) + ', ' + powerLabel(s));
+      showMsg(msg, 'err', 'VTX did not accept. Requested ' + requestText(s) +
+                          '; VTX reports ' + freqText(s.vtxFreqMhz) + ', ' + powerLabel(s));
       return;
     }
   }
   if (Date.now() > deadline) {
-    showMsg(msg, 'err', (s && s.vtxLinked) ? 'No confirmation from the VTX yet.'
-                                           : 'No confirmation: the VTX is not responding.');
+    var why = !s ? 'no status from the controller'
+            : s.reqSeq !== seq ? 'the controller has not picked up the request'
+            : !s.vtxLinked ? 'the VTX is not responding'
+            : 'requested ' + requestText(s) + '; VTX reports ' + freqText(s.vtxFreqMhz) + ', ' + powerLabel(s);
+    showMsg(msg, 'err', 'No confirmation: ' + why + '.');
     return;
   }
-  setTimeout(function() { waitForVtx(msg, freq, power, deadline); }, 250);
+  setTimeout(function() { waitForVtx(msg, seq, deadline); }, 250);
 }
 
 // ── WiFi Tab ──────────────────────────────────────────────────────

@@ -48,7 +48,14 @@ static uint32_t    lastBtnChange = 0;
 static void updateVtxState(uint32_t now) {
     state.vtxLinked = vtxCtl.linked(now);
     const VtxController::Request& req = vtxCtl.request();
-    state.vtxSync       = static_cast<uint8_t>(vtxCtl.sync());
+    const uint8_t sync = static_cast<uint8_t>(vtxCtl.sync());
+    if (sync != state.vtxSync) {
+        static const char* const SYNC_NAMES[] = {"none", "pending", "confirmed", "failed"};
+        log_i("[vtx] sync %s -> %s (req %u MHz / power %u, vtx %u MHz / power %u)",
+              SYNC_NAMES[state.vtxSync & 3], SYNC_NAMES[sync & 3],
+              req.freqMhz, req.powerValue, vtxCtl.status().freqMhz, vtxCtl.status().powerValue);
+    }
+    state.vtxSync       = sync;
     state.reqFreqMhz    = req.hasFreq ? req.freqMhz : 0;
     state.reqPowerValue = req.powerValue;
     state.reqHasPower   = req.hasPower;
@@ -159,6 +166,7 @@ void loop() {
               config.vtxPowerMap[webCmd.powerLevel].outputValue);
         vtxCtl.requestChannel(webCmd.band, webCmd.channel);
         vtxCtl.requestPowerLevel(webCmd.powerLevel);
+        state.reqSeq        = webCmd.seq;
         state.srxlBand      = webCmd.band;
         state.srxlChannel   = webCmd.channel;
         state.powerLevel    = webCmd.powerLevel;
