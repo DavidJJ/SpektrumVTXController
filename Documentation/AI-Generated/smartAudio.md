@@ -23,6 +23,8 @@ AA 55 <rsp> <len> <data ...> <crc> [00]
 - `<rsp>` is the request command shifted right one bit (`0x05` set power → `0x02`). Get Settings replies are `0x01` (V1),
   `0x09` (V2), `0x11` (V2.1).
 - `<len>` counts the data bytes **plus the CRC**. A V2 Get Settings reply is `09 06` with 5 data bytes.
+  VTXs don't all agree: the Emax uses that form for Get Settings and Set Channel acks, but its Set Power ack
+  (`02 03 27 0E 01 D0`) leaves the CRC out of `<len>`. The parser accepts both.
 - `<crc>` is CRC8 poly 0xD5 over `<rsp> <len> <data>`, without the preamble. Host frames include the preamble in their CRC.
 - VTXs append a `0x00` after the CRC. Betaflight treats `<len>` as data-only and checks the CRC against that trailing byte.
   This works because CRC8(msg ‖ crc) = 0.
@@ -46,8 +48,11 @@ In channel mode the reply's frequency field is stale; the real frequency comes f
 
 ## Power and pit mode (as Betaflight does it)
 
-- **V1/V2:** power is the VTX's own power byte, whatever its Betaflight vtxtable lists. The Emax uses `1–4` for
-  25/100/200/400 mW, so set the power map's values to those numbers, not 0–3.
+- **V1/V2:** power is the VTX's own power byte, whatever its Betaflight vtxtable lists. The EZ Pilot Pro Emax reports
+  V2 but uses **dBm** values: `14/20/23/26` for 25/100/200/400 mW (as in `BTFL_vtxtable_EZ_PILOT PRO_NEW_VTX.json`).
+  Set the power map's values to those numbers.
+- **Band/channel:** send Set Channel, as Betaflight does. On the Emax, Set Channel changes channel; Set Frequency was
+  used before that fix and web changes didn't take effect.
 - **V2.1:** power is set in dBm with the MSB set (`0x80 | dBm`).
 - **Pit on:** only V2.1, via "set power 0 dBm". V2.0 cannot enter pit mode from software.
 - **Pit off:** Set Mode `0x04` (clear pit).

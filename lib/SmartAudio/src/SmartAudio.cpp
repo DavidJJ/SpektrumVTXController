@@ -78,16 +78,25 @@ size_t SmartAudio::buildGetSettingsFrame(uint8_t* frame, size_t frame_capacity) 
     return 5;
 }
 
-// VTX replies use [cmd][len][data...][crc] where len counts the data bytes
-// plus the CRC (TBS spec: V2 Get Settings is "0x09 0x06" with 5 data bytes).
-// The CRC covers [cmd][len][data] — the preamble is not included.
-// Returns the number of data bytes, or -1 if the frame is incomplete or bad.
+// VTX replies use [cmd][len][data...][crc]; the CRC covers [cmd][len][data]
+// (no preamble). Per the TBS spec len counts the data bytes plus the CRC (V2
+// Get Settings is "0x09 0x06" with 5 data bytes), but VTXs don't agree: the
+// Emax answers Set Channel that way and Set Power with len = data bytes only
+// ("02 03 27 0E 01 D0"). Betaflight always reads len as data-only, which also
+// accepts spec frames because they end in a 0x00 and CRC8(msg || crc) == 0.
+// Accept both. Returns the number of data bytes, or -1 if incomplete or bad.
 static int replyDataLen(const uint8_t* buf, size_t buf_len) {
     if (buf_len < 2) return -1;
     const uint8_t len = buf[1];
-    if (len < 1 || buf_len < static_cast<size_t>(len) + 2) return -1;
-    if (SmartAudio::crc8dvb(buf, len + 1) != buf[len + 1]) return -1;
-    return len - 1;
+    if (len >= 1 && buf_len >= static_cast<size_t>(len) + 2 &&
+        SmartAudio::crc8dvb(buf, len + 1) == buf[len + 1]) {
+        return len - 1;  // spec: len includes the CRC
+    }
+    if (buf_len >= static_cast<size_t>(len) + 3 &&
+        SmartAudio::crc8dvb(buf, len + 2) == buf[len + 2]) {
+        return len;      // len excludes the CRC
+    }
+    return -1;
 }
 
 bool SmartAudio::parseSettingsBuffer(const uint8_t* response_buf, size_t response_len, SaSettings& out) {

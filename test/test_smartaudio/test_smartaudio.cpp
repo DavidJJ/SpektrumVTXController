@@ -282,6 +282,22 @@ void test_find_reply_set_power_ack_spec_example() {
     TEST_ASSERT_TRUE(SmartAudio::findReply(rx, sizeof(rx), SA_CMD_SET_POWER, out));
 }
 
+void test_find_reply_emax_set_power_ack() {
+    // Captured from the Emax: its Set Power ack's len excludes the CRC
+    const uint8_t rx[] = { 0x00, 0xAA, 0x55, 0x05, 0x01, 0x0E, 0xC3,
+                           0xAA, 0x55, 0x02, 0x03, 0x27, 0x0E, 0x01, 0xD0 };
+    SaSettings out{};
+    TEST_ASSERT_TRUE(SmartAudio::findReply(rx, sizeof(rx), SA_CMD_SET_POWER, out));
+}
+
+void test_find_reply_emax_set_channel_ack() {
+    // Captured from the Emax: its Set Channel ack follows the spec
+    const uint8_t rx[] = { 0x00, 0xAA, 0x55, 0x07, 0x01, 0x27, 0x48,
+                           0xAA, 0x55, 0x03, 0x03, 0x27, 0x01, 0xCE };
+    SaSettings out{};
+    TEST_ASSERT_TRUE(SmartAudio::findReply(rx, sizeof(rx), SA_CMD_SET_CHANNEL, out));
+}
+
 void test_find_reply_set_freq_ack_spec_example() {
     // TBS spec: VTX "AA 55 04 04 16 E9 01 F8"
     const uint8_t rx[] = { 0xAA, 0x55, 0x04, 0x04, 0x16, 0xE9, 0x01, 0xF8 };
@@ -436,6 +452,8 @@ int main(int argc, char **argv) {
     RUN_TEST(test_find_reply_incomplete_returns_false);
     RUN_TEST(test_find_reply_echo_only_returns_false);
     RUN_TEST(test_find_reply_set_power_ack_spec_example);
+    RUN_TEST(test_find_reply_emax_set_power_ack);
+    RUN_TEST(test_find_reply_emax_set_channel_ack);
     RUN_TEST(test_find_reply_set_freq_ack_spec_example);
     RUN_TEST(test_find_reply_wrong_ack_code_returns_false);
     RUN_TEST(test_channel_for_freq);
