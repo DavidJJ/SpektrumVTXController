@@ -137,8 +137,7 @@ void Srxl2::sendHandshake() {
 }
 
 void Srxl2::begin() {
-    // Same pin for TX and RX: half-duplex single-wire UART
-    srxlSerial.begin(115200, SERIAL_8N1, PIN_SRXL2, PIN_SRXL2);
+    srxlSerial.begin(115200, SERIAL_8N1, PIN_SRXL2_RX, PIN_SRXL2_TX);
     delay(50);
     sendHandshake();
 }

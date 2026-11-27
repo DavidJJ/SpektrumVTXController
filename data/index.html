@@ -34,13 +34,17 @@
           <span class="badge" id="vtxBadge">VTX</span>
         </div>
         <div class="status-sub" id="vtxStatusSub">Waiting for device…</div>
+        <div class="section-label live-label">REPORTED BY VTX</div>
         <div class="live-row">
-          <span class="live-detail" id="st-freq">— MHz</span>
+          <span class="live-detail live-main" id="st-freq">— MHz</span>
           <span class="live-sep">·</span>
-          <span class="live-detail" id="st-power">—</span>
+          <span class="live-detail live-main" id="st-power">—</span>
+          <span class="live-sep" id="st-pit-sep" hidden>·</span>
+          <span class="live-detail live-pit" id="st-pit" hidden>PIT</span>
           <span class="live-sep">·</span>
           <span class="live-detail" id="st-srxl">SRXL —</span>
         </div>
+        <div class="sync-line" id="st-sync"></div>
       </div>
 
       <div class="card">
@@ -229,6 +233,11 @@
           <span class="pmap-col pmap-col-out">Label</span>
         </div>
         <div id="powerMapRows"></div>
+      </div>
+
+      <div class="config-save-bar">
+        <button class="btn-primary" onclick="saveConfig()">💾 Save Config</button>
+        <div class="status-msg" id="configMsg"></div>
       </div>
     </section>
 

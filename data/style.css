@@ -127,6 +127,14 @@ body {
 }
 .live-detail { font-size: 12px; color: var(--gray-lt); }
 .live-sep    { font-size: 12px; color: var(--border); }
+.live-label  { margin: 10px 0 0; }
+.live-main   { color: var(--white); font-size: 14px; font-weight: 600; }
+.live-pit    { color: var(--amber); font-weight: 700; }
+
+.sync-line         { font-size: 12px; margin-top: 6px; color: var(--gray); min-height: 1em; }
+.sync-line.ok      { color: var(--green); }
+.sync-line.pending { color: var(--amber); }
+.sync-line.err     { color: var(--red); }
 
 .badge {
   background: var(--elevated);
@@ -512,6 +520,7 @@ body {
 }
 .status-msg.ok  { background: rgba(48,209,88,.1);  color: var(--green); display: block; }
 .status-msg.err { background: rgba(239,68,68,.1);  color: var(--red);   display: block; }
+.status-msg.pending { background: rgba(245,158,11,.1); color: var(--amber); display: block; }
 
 /* ── Modal Overlay ── */
 .modal-overlay {
@@ -743,6 +752,17 @@ body {
   font-size: 12px;
 }
 .pmap-out-val { text-align: right; }
+
+/* ── Config Save Bar ── */
+.config-save-bar {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  padding: 12px 0 16px;
+  margin-top: 4px;
+}
+.config-save-bar .btn-primary { margin-top: 0; }
 
 code { font-size: 11px; background: var(--elevated); padding: 1px 5px; border-radius: 4px; color: var(--gray-lt); }
 

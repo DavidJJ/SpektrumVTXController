@@ -11,17 +11,28 @@ static const VtxState*  sVtxState = nullptr;
 
 static volatile bool  sVtxCmdPending = false;
 static VtxCmd         sVtxCmd        = {};
+static uint16_t       sVtxSeq        = 0;
 
 static String serializeState(const VtxState& s) {
     JsonDocument doc;
-    doc["vtxLinked"]        = s.vtxLinked;
-    doc["vtxSettingsValid"] = s.vtxSettingsValid;
-    doc["vtxSaVersion"]     = s.vtxSaVersion;
-    doc["vtxFreqMhz"]       = s.vtxFreqMhz;
-    doc["vtxPowerIndex"]    = s.vtxPowerIndex;
-    doc["vtxPowerDbm"]      = s.vtxPowerDbm;
-    doc["vtxOpMode"]        = s.vtxOpMode;
-    doc["srxlActive"]       = s.srxlActive;
+    doc["vtxLinked"]          = s.vtxLinked;
+    doc["vtxSettingsValid"]   = s.vtxSettingsValid;
+    doc["vtxProtocol"]        = s.vtxProtocol;
+    doc["vtxProtocolVersion"] = s.vtxProtocolVersion;
+    doc["vtxFreqMhz"]         = s.vtxFreqMhz;
+    doc["vtxBand"]            = s.vtxBand;
+    doc["vtxChannel"]         = s.vtxChannel;
+    doc["vtxPowerValue"]      = s.vtxPowerValue;
+    doc["vtxPowerLevel"]      = s.vtxPowerLevel;
+    doc["vtxPowerDbm"]        = s.vtxPowerDbm;
+    doc["vtxPitMode"]         = s.vtxPitMode;
+    doc["vtxSync"]            = s.vtxSync;
+    doc["reqSeq"]             = s.reqSeq;
+    doc["reqFreqMhz"]         = s.reqFreqMhz;
+    doc["reqBand"]            = s.reqBand;
+    doc["reqChannel"]         = s.reqChannel;
+    if (s.reqHasPower) doc["reqPowerValue"] = s.reqPowerValue;
+    doc["srxlActive"]         = s.srxlActive;
     String body;
     serializeJson(doc, body);
     return body;
@@ -99,10 +110,15 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
             cfg->powerLevel = power;
             store->save(*cfg);
 
-            sVtxCmd = {band, ch, power};
+            // The seq lets the page wait for the VTX's answer to *this*
+            // request instead of re-deriving the expected values itself.
+            sVtxSeq = (sVtxSeq == 0xFFFF) ? 1 : sVtxSeq + 1;
+            sVtxCmd = {band, ch, power, sVtxSeq};
             sVtxCmdPending = true;
 
-            req->send(200, "application/json", "{\"ok\":true}");
+            char body[32];
+            snprintf(body, sizeof(body), "{\"ok\":true,\"seq\":%u}", sVtxSeq);
+            req->send(200, "application/json", body);
         }
     );
 

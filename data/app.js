@@ -50,8 +50,11 @@ var addCh = 1;
 // ── SSE ──────────────────────────────────────────────────────────
 var es = new EventSource('/api/events');
 
+var lastState = null;
+
 es.addEventListener('state', function(e) {
   var s = JSON.parse(e.data);
+  lastState = s;
   var dot      = document.getElementById('vtxDot');
   var stText   = document.getElementById('vtxStatusText');
   var stSub    = document.getElementById('vtxStatusSub');
@@ -68,22 +71,93 @@ es.addEventListener('state', function(e) {
   }
 
   if (s.vtxSettingsValid) {
-    var ver = s.vtxSaVersion === 21 ? 'SA V2.1' : 'SA V2';
+    var ver = protocolLabel(s.vtxProtocol, s.vtxProtocolVersion);
     stSub.textContent = ver;
     document.getElementById('vtxBadge').textContent = ver;
-    document.getElementById('st-freq').textContent  = s.vtxFreqMhz + ' MHz';
-    document.getElementById('st-power').textContent =
-      s.vtxSaVersion === 21
-        ? s.vtxPowerIndex + ' (' + s.vtxPowerDbm + ' dBm)'
-        : String(s.vtxPowerIndex);
+    document.getElementById('st-freq').textContent  = vtxFreqText(s);
+    document.getElementById('st-power').textContent = powerLabel(s);
+    document.getElementById('st-pit').hidden     = !s.vtxPitMode;
+    document.getElementById('st-pit-sep').hidden = !s.vtxPitMode;
   } else {
     stSub.textContent = 'No settings';
     document.getElementById('st-freq').textContent  = '— MHz';
     document.getElementById('st-power').textContent = '—';
   }
 
+  var sync = syncLine(s);
+  var syncEl = document.getElementById('st-sync');
+  syncEl.className   = 'sync-line ' + sync[0];
+  syncEl.textContent = sync[1];
+
   document.getElementById('st-srxl').textContent = s.srxlActive ? 'SRXL OK' : 'SRXL —';
 });
+
+function protocolLabel(protocol, version) {
+  if (protocol === 'smartaudio') {
+    return version === 21 ? 'SA V2.1' : version === 2 ? 'SA V2' : 'SA V1';
+  }
+  if (protocol === 'tramp')   return 'Tramp';
+  if (protocol === 'openvtx') return 'OpenVTX';
+  if (protocol === 'hdzero')  return 'HDZero';
+  return protocol || 'VTX';
+}
+
+// "R1 · 5658 MHz". Names the channel by the given band/channel when known
+// (5880 MHz is both F8 and R7), else by the first table match, else just MHz.
+function freqText(freq, band, channel) {
+  if (band != null && band < BAND.length && channel < 8) {
+    return BAND[band] + (channel + 1) + ' · ' + freq + ' MHz';
+  }
+  for (var b = 0; b < cfg.freqTable.length; b++) {
+    var c = cfg.freqTable[b].indexOf(freq);
+    if (c >= 0) return BAND[b] + (c + 1) + ' · ' + freq + ' MHz';
+  }
+  return freq + ' MHz';
+}
+
+// Power-map label for a raw VTX power value, plus the value itself.
+function powerValueText(value) {
+  for (var i = 0; i < cfg.vtxPowerMap.length; i++) {
+    var entry = cfg.vtxPowerMap[i];
+    if (entry && entry.outputLabel && entry.outputValue === value) {
+      return entry.outputLabel + ' mW (' + value + ')';
+    }
+  }
+  return 'power ' + value;
+}
+
+function powerLabel(s) {
+  var text = powerValueText(s.vtxPowerValue);
+  if (s.vtxPowerDbm) text += ' · ' + s.vtxPowerDbm + ' dBm';
+  return text;
+}
+
+// Channel the VTX is on: its own report, else the requested channel when the
+// frequency matches it (protocols like Tramp only report MHz).
+function vtxFreqText(s) {
+  if (s.vtxBand !== 255) return freqText(s.vtxFreqMhz, s.vtxBand, s.vtxChannel);
+  if (s.reqFreqMhz === s.vtxFreqMhz && s.reqBand !== 255) {
+    return freqText(s.vtxFreqMhz, s.reqBand, s.reqChannel);
+  }
+  return freqText(s.vtxFreqMhz);
+}
+
+function requestText(s) {
+  var parts = [];
+  if (s.reqFreqMhz) parts.push(freqText(s.reqFreqMhz, s.reqBand, s.reqChannel));
+  if (s.reqPowerValue != null) parts.push(powerValueText(s.reqPowerValue));
+  return parts.join(', ');
+}
+
+// [cssClass, text] describing whether the VTX confirmed the last request.
+function syncLine(s) {
+  switch (s.vtxSync) {
+    case 1: return ['pending', '⏳ Sending to VTX: ' + requestText(s)];
+    case 2: return ['ok',      '✓ VTX confirmed ' + requestText(s)];
+    case 3: return ['err',     '✗ VTX did not accept ' + requestText(s)];
+    default: return ['', s.vtxSettingsValid ? 'No change requested since boot' : ''];
+  }
+}
 
 es.onerror = function() {
   document.getElementById('connDot').className = 'conn-dot';
@@ -182,10 +256,44 @@ async function applyVtxSettings() {
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ band: cfg.band, channel: cfg.channel, powerLevel: cfg.powerLevel }),
     });
-    showMsg(msg, res.ok ? 'ok' : 'err', res.ok ? 'Settings applied.' : 'Error: ' + res.status);
+    if (!res.ok) {
+      showMsg(msg, 'err', 'Error: ' + res.status);
+      return;
+    }
+    // The firmware only queued the request; wait for the VTX to report it back.
+    var body = await res.json();
+    msg.className   = 'status-msg pending';
+    msg.textContent = 'Sent. Waiting for the VTX to confirm…';
+    waitForVtx(msg, body.seq, Date.now() + 8000);
   } catch (err) {
     showMsg(msg, 'err', 'Network error');
   }
+}
+
+// Waits until the state shows the firmware acted on request `seq`, then
+// reports what the VTX itself read back.
+function waitForVtx(msg, seq, deadline) {
+  var s = lastState;
+  if (s && s.reqSeq === seq) {
+    if (s.vtxSync === 2) {
+      showMsg(msg, 'ok', 'VTX confirmed: ' + vtxFreqText(s) + ', ' + powerLabel(s));
+      return;
+    }
+    if (s.vtxSync === 3) {
+      showMsg(msg, 'err', 'VTX did not accept. Requested ' + requestText(s) +
+                          '; VTX reports ' + vtxFreqText(s) + ', ' + powerLabel(s));
+      return;
+    }
+  }
+  if (Date.now() > deadline) {
+    var why = !s ? 'no status from the controller'
+            : s.reqSeq !== seq ? 'the controller has not picked up the request'
+            : !s.vtxLinked ? 'the VTX is not responding'
+            : 'requested ' + requestText(s) + '; VTX reports ' + vtxFreqText(s) + ', ' + powerLabel(s);
+    showMsg(msg, 'err', 'No confirmation: ' + why + '.');
+    return;
+  }
+  setTimeout(function() { waitForVtx(msg, seq, deadline); }, 250);
 }
 
 // ── WiFi Tab ──────────────────────────────────────────────────────
@@ -278,7 +386,17 @@ function togglePassVis(id, btn) {
 // ── Config Tab ────────────────────────────────────────────────────
 function saveProtocol() {
   cfg.protocol = document.getElementById('vtxProtocol').value;
-  postConfig().catch(function(){});
+}
+
+async function saveConfig() {
+  cfg.protocol = document.getElementById('vtxProtocol').value;
+  var msg = document.getElementById('configMsg');
+  try {
+    var res = await postConfig();
+    showMsg(msg, res.ok ? 'ok' : 'err', res.ok ? 'Config saved.' : 'Error: ' + res.status);
+  } catch (err) {
+    showMsg(msg, 'err', 'Network error');
+  }
 }
 
 function renderBandGroups() {
@@ -469,7 +587,8 @@ function overlayClick(event, id) {
 function showMsg(el, type, text) {
   el.className = 'status-msg ' + type;
   el.textContent = text;
-  setTimeout(function() { el.className = 'status-msg'; }, 3000);
+  clearTimeout(el._hideTimer);
+  el._hideTimer = setTimeout(function() { el.className = 'status-msg'; }, 6000);
 }
 
 function esc(s) {
