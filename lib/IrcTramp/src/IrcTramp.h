@@ -27,7 +27,7 @@ public:
     void begin() override;
     bool getSettings(VtxStatus& out) override;
     bool setChannel(uint8_t band, uint8_t channel) override;
-    bool setFrequency(uint16_t freqMhz) override;
+    bool setFrequency(uint16_t freqMhz, uint8_t band, uint8_t channel) override;
     bool setPower(uint16_t powerMw) override;
     bool setPitMode(bool enable) override;
 

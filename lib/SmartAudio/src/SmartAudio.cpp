@@ -142,7 +142,18 @@ bool SmartAudio::findReply(const uint8_t* rx, size_t rx_len, uint8_t requestCmd,
     return false;
 }
 
-int SmartAudio::channelForFreq(uint16_t freqMhz) {
+// Spektrum band order F, R, E, B, A <-> SA table order A=0, B, E, F, R=4
+static const uint8_t SPEKTRUM_TO_SA_BAND[5] = {3, 4, 2, 1, 0};
+static const uint8_t SA_TO_SPEKTRUM_BAND[5] = {4, 3, 2, 0, 1};
+
+int SmartAudio::saChannelIndex(uint8_t band, uint8_t channel) {
+    if (band >= 5 || channel >= 8) return -1;
+    return SPEKTRUM_TO_SA_BAND[band] * 8 + channel;
+}
+
+int SmartAudio::channelForFreq(uint16_t freqMhz, uint8_t band, uint8_t channel) {
+    const int preferred = saChannelIndex(band, channel);
+    if (preferred >= 0 && SA_CHANNEL_FREQ[preferred] == freqMhz) return preferred;
     for (int i = 0; i < SA_NUM_CHANNELS; i++) {
         if (SA_CHANNEL_FREQ[i] == freqMhz) return i;
     }
@@ -159,7 +170,19 @@ VtxStatus SmartAudio::toVtxStatus(const SaSettings& sa) {
     v.powerDbm        = sa.powerDbm;
     v.protocolVersion = sa.saVersion;
     v.pitMode         = (sa.opMode & SA_MODE_GET_PITMODE) != 0;
+    if (!by_freq && sa.channel < SA_NUM_CHANNELS) {
+        v.band    = SA_TO_SPEKTRUM_BAND[sa.channel / 8];
+        v.channel = sa.channel % 8;
+    } else {
+        v.band    = VTX_NO_CHANNEL;
+        v.channel = VTX_NO_CHANNEL;
+    }
     return v;
+}
+
+bool SmartAudio::isNativeChannel(uint8_t band, uint8_t channel, uint16_t freqMhz) const {
+    const int idx = saChannelIndex(band, channel);
+    return idx >= 0 && SA_CHANNEL_FREQ[idx] == freqMhz;
 }
 
 #ifndef UNIT_TEST
@@ -224,14 +247,14 @@ bool SmartAudio::getSettings(VtxStatus& out) {
     return true;
 }
 
-bool SmartAudio::setFrequency(uint16_t freqMhz) {
+bool SmartAudio::setFrequency(uint16_t freqMhz, uint8_t band, uint8_t channel) {
     // Betaflight drives SmartAudio with Set Channel for every band/channel
     // pick (vtxSASetBandAndChannel) and only uses Set Frequency when the user
     // enters a frequency directly. Set Channel is the path SA VTXs are known
     // to honour, so use it whenever the frequency is a standard channel.
     uint8_t frame[8];
     size_t  frame_len;
-    const int sa_ch = channelForFreq(freqMhz);
+    const int sa_ch = channelForFreq(freqMhz, band, channel);
     if (sa_ch >= 0) {
         frame_len = buildSetChannelFrame(frame, sizeof(frame), static_cast<uint8_t>(sa_ch));
         log_i("[SA] set %u MHz via Set Channel %d", freqMhz, sa_ch);
@@ -277,12 +300,10 @@ bool SmartAudio::setPitMode(bool enable) {
 }
 
 bool SmartAudio::setChannel(uint8_t band, uint8_t channel) {
-    if (band >= 5 || channel >= 8) return false;
-    // Spektrum band order F, R, E, B, A -> SA table order A=0, B, E, F, R=4
-    static const uint8_t SA_BAND[5] = {3, 4, 2, 1, 0};
-    const uint8_t sa_ch = SA_BAND[band] * 8 + channel;
+    const int sa_ch = saChannelIndex(band, channel);
+    if (sa_ch < 0) return false;
     uint8_t frame[8];
-    const size_t frame_len = buildSetChannelFrame(frame, sizeof(frame), sa_ch);
+    const size_t frame_len = buildSetChannelFrame(frame, sizeof(frame), static_cast<uint8_t>(sa_ch));
     SaSettings ack{};
     return transact(frame, frame_len, ack);
 }

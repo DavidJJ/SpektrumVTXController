@@ -24,11 +24,25 @@ public:
         return true;
     }
     bool setChannel(uint8_t, uint8_t) override { return false; }
-    bool setFrequency(uint16_t f) override {
-        freqSets++; lastFreq = f;
-        if (obey) state.freqMhz = f;
+    bool setFrequency(uint16_t f, uint8_t b, uint8_t c) override {
+        freqSets++; lastFreq = f; lastBand = b; lastChannel = c;
+        if (obey) {
+            state.freqMhz = f;
+            if (reportsChannel) { state.band = b; state.channel = c; }
+        }
         return online;
     }
+    // Pretend the VTX has a native table that matches the default frequency table
+    bool reportsChannel = false;
+    bool isNativeChannel(uint8_t b, uint8_t c, uint16_t f) const override {
+        return reportsChannel && b < VTX_NUM_BANDS && c < VTX_NUM_CHANNELS && f == nativeFreq(b, c);
+    }
+    static uint16_t nativeFreq(uint8_t b, uint8_t c) {
+        VtxConfig d; d.loadDefaults();
+        return d.freqTable[b][c];
+    }
+    uint8_t lastBand = VTX_NO_CHANNEL;
+    uint8_t lastChannel = VTX_NO_CHANNEL;
     bool setPower(uint16_t p) override {
         powerSets++; lastPower = p;
         if (obey) state.powerValue = p;
@@ -61,6 +75,8 @@ void setUp() {
     vtx = new FakeVtx();
     vtx->state.freqMhz    = 5800;
     vtx->state.powerValue = 1;
+    vtx->state.band       = VTX_NO_CHANNEL;
+    vtx->state.channel    = VTX_NO_CHANNEL;
     ctl = new VtxController(cfg);
     ctl->begin(vtx);
     now = 1000;
@@ -286,6 +302,43 @@ void test_request_reports_wanted_values() {
     TEST_ASSERT_FALSE(ctl->request().hasPit);
 }
 
+void test_set_frequency_passes_band_and_channel() {
+    run(400);
+    ctl->requestChannel(1, 6);  // R7
+    run(1000);
+    TEST_ASSERT_EQUAL_UINT8(1, vtx->lastBand);
+    TEST_ASSERT_EQUAL_UINT8(6, vtx->lastChannel);
+}
+
+void test_same_frequency_other_channel_is_corrected() {
+    // VTX sits on F8 (5880); R7 is also 5880 and must still be sent
+    vtx->reportsChannel = true;
+    vtx->state.freqMhz  = 5880;
+    vtx->state.band     = 0;  // F
+    vtx->state.channel  = 7;  // 8
+    run(400);
+    ctl->requestChannel(1, 6);  // R7
+    run(1000);
+    TEST_ASSERT_EQUAL(1, vtx->freqSets);
+    TEST_ASSERT_EQUAL_UINT8(1, ctl->status().band);
+    TEST_ASSERT_EQUAL_UINT8(6, ctl->status().channel);
+    TEST_ASSERT_EQUAL(VtxController::Sync::Confirmed, ctl->sync());
+}
+
+void test_custom_frequency_does_not_chase_channel() {
+    // A custom table entry the VTX's own table can't produce: matching MHz is enough
+    cfg.freqTable[1][6] = 5555;
+    vtx->reportsChannel = true;
+    vtx->state.freqMhz  = 5555;
+    vtx->state.band     = 0;
+    vtx->state.channel  = 0;
+    run(400);
+    ctl->requestChannel(1, 6);
+    run(3000);
+    TEST_ASSERT_EQUAL(0, vtx->freqSets);
+    TEST_ASSERT_EQUAL(VtxController::Sync::Confirmed, ctl->sync());
+}
+
 int main(int argc, char** argv) {
     UNITY_BEGIN();
     RUN_TEST(test_begin_starts_driver);
@@ -313,5 +366,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_sync_stays_confirmed_across_heartbeats);
     RUN_TEST(test_sync_failed_when_vtx_ignores_command);
     RUN_TEST(test_request_reports_wanted_values);
+    RUN_TEST(test_set_frequency_passes_band_and_channel);
+    RUN_TEST(test_same_frequency_other_channel_is_corrected);
+    RUN_TEST(test_custom_frequency_does_not_chase_channel);
     return UNITY_END();
 }

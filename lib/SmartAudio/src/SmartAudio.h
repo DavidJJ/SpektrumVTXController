@@ -48,9 +48,10 @@ public:
     void begin() override;
     bool getSettings(VtxStatus& out) override;
     bool setChannel(uint8_t band, uint8_t channel) override;
-    bool setFrequency(uint16_t freqMhz) override;
+    bool setFrequency(uint16_t freqMhz, uint8_t band, uint8_t channel) override;
     bool setPower(uint16_t powerValue) override;
     bool setPitMode(bool enable) override;
+    bool isNativeChannel(uint8_t band, uint8_t channel, uint16_t freqMhz) const override;
 
     static uint8_t   crc8dvb(const uint8_t* data, size_t data_len, uint8_t crc_seed = 0);
     static size_t    buildSetFreqFrame(uint8_t* frame, size_t frame_capacity, uint16_t freqMhz);
@@ -64,8 +65,13 @@ public:
     // the parsed settings land in `out`; set-command acks leave it untouched.
     static bool      findReply(const uint8_t* rx, size_t rx_len, uint8_t requestCmd, SaSettings& out);
     static VtxStatus toVtxStatus(const SaSettings& sa); // public for unit tests
-    // Index into the 40-entry SA channel table for `freqMhz`, or -1 if absent.
-    static int       channelForFreq(uint16_t freqMhz);
+    // SA channel-table index (0-39) for a Spektrum band/channel, or -1.
+    static int       saChannelIndex(uint8_t band, uint8_t channel);
+    // SA channel-table index for `freqMhz`, or -1 if absent. When the given
+    // Spektrum band/channel sits at that frequency it wins over other entries
+    // with the same frequency (F8 and R7 are both 5880 MHz).
+    static int       channelForFreq(uint16_t freqMhz,
+                                    uint8_t band = VTX_NO_CHANNEL, uint8_t channel = VTX_NO_CHANNEL);
 
 private:
     uint8_t _saVersion = 0;  // cached from last successful Get Settings response

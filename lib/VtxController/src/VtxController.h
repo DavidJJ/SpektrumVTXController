@@ -26,6 +26,8 @@ public:
         bool     hasPower = false;
         bool     hasPit   = false;
         uint16_t freqMhz    = 0;
+        uint8_t  band       = VTX_NO_CHANNEL;  // Spektrum band/channel freqMhz came from
+        uint8_t  channel    = VTX_NO_CHANNEL;
         uint16_t powerValue = 0;
         bool     pitMode    = false;
     };

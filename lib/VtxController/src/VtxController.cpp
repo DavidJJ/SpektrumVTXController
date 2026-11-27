@@ -8,9 +8,14 @@ void VtxController::begin(VtxProtocol* vtx) {
 bool VtxController::requestChannel(uint8_t band, uint8_t channel) {
     if (band >= VTX_NUM_BANDS || channel >= VTX_NUM_CHANNELS) return false;
     const uint16_t freq = _cfg.freqTable[band][channel];
-    if (!_want.hasFreq || _want.freqMhz != freq) _retriesLeft = MAX_RETRIES;
+    if (!_want.hasFreq || _want.freqMhz != freq ||
+        _want.band != band || _want.channel != channel) {
+        _retriesLeft = MAX_RETRIES;
+    }
     _want.hasFreq = true;
     _want.freqMhz = freq;
+    _want.band    = band;
+    _want.channel = channel;
     return true;
 }
 
@@ -61,6 +66,12 @@ VtxController::Field VtxController::mismatch() const {
     // power is not compared while pit mode is wanted.
     const bool wantPit = _want.hasPit && _want.pitMode;
     if (_want.hasFreq && _want.freqMhz != _status.freqMhz)                     return Field::Freq;
+    // Same frequency on a different channel (VTX on F8, R7 wanted; both 5880).
+    // Only when the VTX's own table has the wanted channel at this frequency,
+    // otherwise a custom frequency table could never be matched.
+    if (_want.hasFreq && _status.band != VTX_NO_CHANNEL &&
+        (_status.band != _want.band || _status.channel != _want.channel) &&
+        _vtx->isNativeChannel(_want.band, _want.channel, _want.freqMhz))       return Field::Freq;
     if (_want.hasPower && !wantPit && _want.powerValue != _status.powerValue)  return Field::Power;
     if (_want.hasPit && _want.pitMode != _status.pitMode)                      return Field::Pit;
     return Field::None;
@@ -78,7 +89,7 @@ bool VtxController::sendNextChange(uint32_t nowMs) {
     if (_retriesLeft == 0) return false;
 
     switch (mismatch()) {
-        case Field::Freq:  _vtx->setFrequency(_want.freqMhz);  break;
+        case Field::Freq:  _vtx->setFrequency(_want.freqMhz, _want.band, _want.channel); break;
         case Field::Power: _vtx->setPower(_want.powerValue);   break;
         case Field::Pit:   _vtx->setPitMode(_want.pitMode);    break;
         case Field::None:  return false;

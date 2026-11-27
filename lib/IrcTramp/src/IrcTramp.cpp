@@ -37,6 +37,8 @@ VtxStatus IrcTramp::toVtxStatus(const TrampSettings& ts) {
     v.pitMode         = ts.pitMode;
     v.powerDbm        = 0;
     v.protocolVersion = 0;
+    v.band            = VTX_NO_CHANNEL;  // Tramp only knows MHz
+    v.channel         = VTX_NO_CHANNEL;
     return v;
 }
 
@@ -46,7 +48,7 @@ void IrcTramp::sendFrame(const uint8_t* frame) { (void)frame; }
 bool IrcTramp::sendCommand(uint8_t c, uint16_t p) { (void)c; (void)p; return false; }
 bool IrcTramp::parseResponse(TrampSettings& ts) { (void)ts; return false; }
 bool IrcTramp::getSettings(VtxStatus& out)         { (void)out; return false; }
-bool IrcTramp::setFrequency(uint16_t f)            { (void)f; return false; }
+bool IrcTramp::setFrequency(uint16_t f, uint8_t b, uint8_t c) { (void)f; (void)b; (void)c; return false; }
 bool IrcTramp::setPower(uint16_t mw)               { (void)mw; return false; }
 bool IrcTramp::setPitMode(bool e)                  { (void)e; return false; }
 bool IrcTramp::setChannel(uint8_t b, uint8_t c)    { (void)b; (void)c; return false; }
@@ -116,7 +118,7 @@ bool IrcTramp::sendCommand(uint8_t cmd, uint16_t param) {
     return true;
 }
 
-bool IrcTramp::setFrequency(uint16_t freqMhz) {
+bool IrcTramp::setFrequency(uint16_t freqMhz, uint8_t, uint8_t) {
     return sendCommand(TRAMP_CMD_SET_FREQ, freqMhz);
 }
 
@@ -131,6 +133,6 @@ bool IrcTramp::setPitMode(bool enable) {
 
 bool IrcTramp::setChannel(uint8_t band, uint8_t channel) {
     if (band >= VTX_NUM_BANDS || channel >= VTX_NUM_CHANNELS) return false;
-    return setFrequency(_cfg.freqTable[band][channel]);
+    return setFrequency(_cfg.freqTable[band][channel], band, channel);
 }
 #endif

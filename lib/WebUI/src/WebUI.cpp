@@ -20,6 +20,8 @@ static String serializeState(const VtxState& s) {
     doc["vtxProtocol"]        = s.vtxProtocol;
     doc["vtxProtocolVersion"] = s.vtxProtocolVersion;
     doc["vtxFreqMhz"]         = s.vtxFreqMhz;
+    doc["vtxBand"]            = s.vtxBand;
+    doc["vtxChannel"]         = s.vtxChannel;
     doc["vtxPowerValue"]      = s.vtxPowerValue;
     doc["vtxPowerLevel"]      = s.vtxPowerLevel;
     doc["vtxPowerDbm"]        = s.vtxPowerDbm;
@@ -27,6 +29,8 @@ static String serializeState(const VtxState& s) {
     doc["vtxSync"]            = s.vtxSync;
     doc["reqSeq"]             = s.reqSeq;
     doc["reqFreqMhz"]         = s.reqFreqMhz;
+    doc["reqBand"]            = s.reqBand;
+    doc["reqChannel"]         = s.reqChannel;
     if (s.reqHasPower) doc["reqPowerValue"] = s.reqPowerValue;
     doc["srxlActive"]         = s.srxlActive;
     String body;

@@ -374,6 +374,40 @@ void test_channel_for_freq() {
     TEST_ASSERT_EQUAL_INT(-1, SmartAudio::channelForFreq(5555));  // custom
 }
 
+void test_channel_for_freq_prefers_requested_channel() {
+    // 5880 MHz is both F8 (SA 31) and R7 (SA 38); Spektrum F=0, R=1
+    TEST_ASSERT_EQUAL_INT(38, SmartAudio::channelForFreq(5880, 1, 6));  // R7
+    TEST_ASSERT_EQUAL_INT(31, SmartAudio::channelForFreq(5880, 0, 7));  // F8
+    TEST_ASSERT_EQUAL_INT(31, SmartAudio::channelForFreq(5880));        // no hint: first
+    // Hint that doesn't match the frequency is ignored
+    TEST_ASSERT_EQUAL_INT(39, SmartAudio::channelForFreq(5917, 0, 0));
+}
+
+void test_sa_channel_index_band_mapping() {
+    TEST_ASSERT_EQUAL_INT(24, SmartAudio::saChannelIndex(0, 0));  // F1
+    TEST_ASSERT_EQUAL_INT(32, SmartAudio::saChannelIndex(1, 0));  // R1
+    TEST_ASSERT_EQUAL_INT(16, SmartAudio::saChannelIndex(2, 0));  // E1
+    TEST_ASSERT_EQUAL_INT(8,  SmartAudio::saChannelIndex(3, 0));  // B1
+    TEST_ASSERT_EQUAL_INT(0,  SmartAudio::saChannelIndex(4, 0));  // A1
+    TEST_ASSERT_EQUAL_INT(-1, SmartAudio::saChannelIndex(5, 0));
+    TEST_ASSERT_EQUAL_INT(-1, SmartAudio::saChannelIndex(0, 8));
+}
+
+void test_toVtxStatus_reports_spektrum_band_channel() {
+    SaSettings sa{};
+    sa.saVersion = 2;
+    sa.channel   = 38;   // R7
+    sa.opMode    = 0x00; // channel mode
+    VtxStatus v = SmartAudio::toVtxStatus(sa);
+    TEST_ASSERT_EQUAL_UINT8(1, v.band);     // Spektrum R
+    TEST_ASSERT_EQUAL_UINT8(6, v.channel);
+    TEST_ASSERT_EQUAL_UINT16(5880, v.freqMhz);
+
+    sa.opMode = SA_MODE_GET_FREQ_BY_FREQ;   // frequency mode: no channel
+    v = SmartAudio::toVtxStatus(sa);
+    TEST_ASSERT_EQUAL_UINT8(VTX_NO_CHANNEL, v.band);
+}
+
 void test_build_set_mode_frame() {
     uint8_t frame[8];
     size_t len = SmartAudio::buildSetModeFrame(frame, sizeof(frame), SA_MODE_CLR_PITMODE | SA_MODE_SET_UNLOCK);
@@ -457,6 +491,9 @@ int main(int argc, char **argv) {
     RUN_TEST(test_find_reply_set_freq_ack_spec_example);
     RUN_TEST(test_find_reply_wrong_ack_code_returns_false);
     RUN_TEST(test_channel_for_freq);
+    RUN_TEST(test_channel_for_freq_prefers_requested_channel);
+    RUN_TEST(test_sa_channel_index_band_mapping);
+    RUN_TEST(test_toVtxStatus_reports_spektrum_band_channel);
     RUN_TEST(test_build_set_mode_frame);
     RUN_TEST(test_build_set_mode_spec_example_crc);
     RUN_TEST(test_build_set_channel_frame_length);

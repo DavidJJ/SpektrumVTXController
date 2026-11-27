@@ -74,7 +74,7 @@ es.addEventListener('state', function(e) {
     var ver = protocolLabel(s.vtxProtocol, s.vtxProtocolVersion);
     stSub.textContent = ver;
     document.getElementById('vtxBadge').textContent = ver;
-    document.getElementById('st-freq').textContent  = freqText(s.vtxFreqMhz);
+    document.getElementById('st-freq').textContent  = vtxFreqText(s);
     document.getElementById('st-power').textContent = powerLabel(s);
     document.getElementById('st-pit').hidden     = !s.vtxPitMode;
     document.getElementById('st-pit-sep').hidden = !s.vtxPitMode;
@@ -102,8 +102,12 @@ function protocolLabel(protocol, version) {
   return protocol || 'VTX';
 }
 
-// "R1 · 5658 MHz" when the frequency is in the channel table, else just MHz.
-function freqText(freq) {
+// "R1 · 5658 MHz". Names the channel by the given band/channel when known
+// (5880 MHz is both F8 and R7), else by the first table match, else just MHz.
+function freqText(freq, band, channel) {
+  if (band != null && band < BAND.length && channel < 8) {
+    return BAND[band] + (channel + 1) + ' · ' + freq + ' MHz';
+  }
   for (var b = 0; b < cfg.freqTable.length; b++) {
     var c = cfg.freqTable[b].indexOf(freq);
     if (c >= 0) return BAND[b] + (c + 1) + ' · ' + freq + ' MHz';
@@ -128,9 +132,19 @@ function powerLabel(s) {
   return text;
 }
 
+// Channel the VTX is on: its own report, else the requested channel when the
+// frequency matches it (protocols like Tramp only report MHz).
+function vtxFreqText(s) {
+  if (s.vtxBand !== 255) return freqText(s.vtxFreqMhz, s.vtxBand, s.vtxChannel);
+  if (s.reqFreqMhz === s.vtxFreqMhz && s.reqBand !== 255) {
+    return freqText(s.vtxFreqMhz, s.reqBand, s.reqChannel);
+  }
+  return freqText(s.vtxFreqMhz);
+}
+
 function requestText(s) {
   var parts = [];
-  if (s.reqFreqMhz) parts.push(freqText(s.reqFreqMhz));
+  if (s.reqFreqMhz) parts.push(freqText(s.reqFreqMhz, s.reqBand, s.reqChannel));
   if (s.reqPowerValue != null) parts.push(powerValueText(s.reqPowerValue));
   return parts.join(', ');
 }
@@ -262,12 +276,12 @@ function waitForVtx(msg, seq, deadline) {
   var s = lastState;
   if (s && s.reqSeq === seq) {
     if (s.vtxSync === 2) {
-      showMsg(msg, 'ok', 'VTX confirmed: ' + freqText(s.vtxFreqMhz) + ', ' + powerLabel(s));
+      showMsg(msg, 'ok', 'VTX confirmed: ' + vtxFreqText(s) + ', ' + powerLabel(s));
       return;
     }
     if (s.vtxSync === 3) {
       showMsg(msg, 'err', 'VTX did not accept. Requested ' + requestText(s) +
-                          '; VTX reports ' + freqText(s.vtxFreqMhz) + ', ' + powerLabel(s));
+                          '; VTX reports ' + vtxFreqText(s) + ', ' + powerLabel(s));
       return;
     }
   }
@@ -275,7 +289,7 @@ function waitForVtx(msg, seq, deadline) {
     var why = !s ? 'no status from the controller'
             : s.reqSeq !== seq ? 'the controller has not picked up the request'
             : !s.vtxLinked ? 'the VTX is not responding'
-            : 'requested ' + requestText(s) + '; VTX reports ' + freqText(s.vtxFreqMhz) + ', ' + powerLabel(s);
+            : 'requested ' + requestText(s) + '; VTX reports ' + vtxFreqText(s) + ', ' + powerLabel(s);
     showMsg(msg, 'err', 'No confirmation: ' + why + '.');
     return;
   }

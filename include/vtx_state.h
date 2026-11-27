@@ -14,6 +14,8 @@ struct VtxState {
     char     vtxProtocol[16];    // protocol running since boot ("smartaudio", "tramp", ...)
     uint8_t  vtxProtocolVersion;
     uint16_t vtxFreqMhz;
+    uint8_t  vtxBand;            // Spektrum band/channel the VTX reports, 0xFF if unknown
+    uint8_t  vtxChannel;
     uint16_t vtxPowerValue;      // raw value reported by the VTX (SA power byte/dBm, Tramp mW)
     uint8_t  vtxPowerLevel;      // Spektrum power level mapped to that value, 0xFF if none
     uint8_t  vtxPowerDbm;
@@ -22,6 +24,8 @@ struct VtxState {
     uint8_t  vtxSync;            // VtxController::Sync: 0 none, 1 pending, 2 confirmed, 3 failed
     uint16_t reqSeq;             // seq of the last web request acted on (0 = none)
     uint16_t reqFreqMhz;         // 0 = not requested
+    uint8_t  reqBand;            // Spektrum band/channel reqFreqMhz was picked as
+    uint8_t  reqChannel;
     uint16_t reqPowerValue;
     bool     reqHasPower;
 };

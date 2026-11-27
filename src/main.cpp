@@ -57,6 +57,8 @@ static void updateVtxState(uint32_t now) {
     }
     state.vtxSync       = sync;
     state.reqFreqMhz    = req.hasFreq ? req.freqMhz : 0;
+    state.reqBand       = req.band;
+    state.reqChannel    = req.channel;
     state.reqPowerValue = req.powerValue;
     state.reqHasPower   = req.hasPower;
     if (!vtxCtl.hasStatus()) return;
@@ -64,6 +66,8 @@ static void updateVtxState(uint32_t now) {
     state.vtxSettingsValid   = true;
     state.vtxProtocolVersion = v.protocolVersion;
     state.vtxFreqMhz         = v.freqMhz;
+    state.vtxBand            = v.band;
+    state.vtxChannel         = v.channel;
     state.vtxPowerValue      = v.powerValue;
     state.vtxPowerLevel      = vtxCtl.powerLevelFor(v.powerValue);
     state.vtxPowerDbm        = v.powerDbm;
