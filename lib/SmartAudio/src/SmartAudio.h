@@ -7,12 +7,19 @@
 #define SA_CMD_SET_POWER       0x05
 #define SA_CMD_SET_CHANNEL     0x07
 #define SA_CMD_SET_FREQ        0x09
-#define SA_RESPONSE_TIMEOUT_MS 50
+#define SA_CMD_SET_MODE        0x0B
+#define SA_RESPONSE_TIMEOUT_MS 120   // matches Betaflight SMARTAUDIO_CMD_TIMEOUT
 
-// Response cmd bytes (Betaflight: SA_CMD_GET_SETTINGS = cmd>>1, V2 adds |0x08)
+// Get Settings response codes (Betaflight: request_cmd >> 1, V2 adds 0x08)
 #define SA_RSP_GET_SETTINGS_V1  0x01
 #define SA_RSP_GET_SETTINGS_V2  0x09
 #define SA_RSP_GET_SETTINGS_V21 0x11
+
+// Set-command ack response codes (VTX echoes request_cmd >> 1 on V2+)
+#define SA_RSP_SET_POWER   0x02
+#define SA_RSP_SET_CHANNEL 0x03
+#define SA_RSP_SET_FREQ    0x04
+#define SA_RSP_SET_MODE    0x05
 
 // Internal SA response struct — not part of the public protocol interface
 struct SaSettings {
@@ -42,7 +49,8 @@ public:
     static VtxStatus toVtxStatus(const SaSettings& sa); // public for unit tests
 
 private:
-    uint8_t _lastPowerIndex = 0; // tracks last SA power index; used by setPitMode
+    uint8_t _lastPowerIndex = 0;
+    uint8_t _saVersion      = 0;  // cached from last successful Get Settings response
     void sendFrame(const uint8_t* frame, size_t len);
     bool parseResponse(SaSettings& out);
 };

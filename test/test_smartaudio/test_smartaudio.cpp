@@ -171,9 +171,47 @@ void test_parse_settings_v1_fields() {
 
 void test_parse_settings_bad_len_returns_false() {
     uint8_t buf[8] = { SA_RSP_GET_SETTINGS_V1, 0x04, 0x03, 0x02, 0x00, 0x16, 0xA8, 0x00 };
-    // LEN=4 is invalid (must be 5 or 6)
+    // LEN=4 is invalid for V1/V2 (must be exactly 5)
     SaSettings out{};
     TEST_ASSERT_FALSE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
+}
+
+void test_parse_settings_v21_bad_len_returns_false() {
+    // V2.1 requires payload_len >= 6; payload_len=5 must be rejected
+    uint8_t buf[8];
+    buf[0] = SA_RSP_GET_SETTINGS_V21;
+    buf[1] = 0x05;   // too short for V2.1
+    buf[2] = 0x03;
+    buf[3] = 0x02;
+    buf[4] = 0x00;
+    buf[5] = 0x16;
+    buf[6] = 0xA8;
+    buf[7] = SmartAudio::crc8dvb(buf, 7);
+    SaSettings out{};
+    TEST_ASSERT_FALSE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
+}
+
+void test_parse_settings_v21_extended_power_levels() {
+    // V2.1 with power-level array: payload_len=8 (6 base + numLevels byte + 1 power level)
+    // Extra bytes beyond index 7 (powerDbm) must be ignored but not rejected.
+    uint8_t buf[11];
+    buf[0]  = SA_RSP_GET_SETTINGS_V21;
+    buf[1]  = 0x08;   // payload_len = 8
+    buf[2]  = 0x03;   // channel
+    buf[3]  = 0x19;   // power (25, raw)
+    buf[4]  = 0x00;   // opMode
+    buf[5]  = 0x16;   // freq_hi (5800)
+    buf[6]  = 0xA8;   // freq_lo
+    buf[7]  = 0x19;   // powerDbm = 25
+    buf[8]  = 0x01;   // numPowerLevels — ignored by us
+    buf[9]  = 0x19;   // power level 0  — ignored by us
+    buf[10] = SmartAudio::crc8dvb(buf, 10);
+    SaSettings out{};
+    TEST_ASSERT_TRUE(SmartAudio::parseSettingsBuffer(buf, sizeof(buf), out));
+    TEST_ASSERT_EQUAL_UINT8(21,   out.saVersion);
+    TEST_ASSERT_EQUAL_UINT8(3,    out.channel);
+    TEST_ASSERT_EQUAL_UINT8(25,   out.powerDbm);
+    TEST_ASSERT_EQUAL_UINT16(5800, out.freqMhz);
 }
 
 void test_toVtxStatus_sa_v2_fields() {
@@ -261,6 +299,8 @@ int main(int argc, char **argv) {
     RUN_TEST(test_parse_settings_v21_fields);
     RUN_TEST(test_parse_settings_bad_crc_returns_false);
     RUN_TEST(test_parse_settings_bad_len_returns_false);
+    RUN_TEST(test_parse_settings_v21_bad_len_returns_false);
+    RUN_TEST(test_parse_settings_v21_extended_power_levels);
     RUN_TEST(test_toVtxStatus_sa_v2_fields);
     RUN_TEST(test_toVtxStatus_sa_v21_fields);
     RUN_TEST(test_build_set_channel_frame_length);
