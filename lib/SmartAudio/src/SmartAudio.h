@@ -21,6 +21,18 @@
 #define SA_RSP_SET_FREQ    0x04
 #define SA_RSP_SET_MODE    0x05
 
+// Get Settings operation-mode bits (TBS spec rev 09, "Operation Mode Response")
+#define SA_MODE_GET_FREQ_BY_FREQ 0x01
+#define SA_MODE_GET_PITMODE      0x02
+
+// Set Mode bits (TBS spec rev 09, "Set Mode")
+#define SA_MODE_CLR_PITMODE  0x04
+#define SA_MODE_SET_UNLOCK   0x08   // leaving this clear LOCKS the VTX
+
+#define SA_POWER_DBM_FLAG    0x80   // V2.1: set power in dBm
+
+#define SA_NUM_CHANNELS 40
+
 // Internal SA response struct — not part of the public protocol interface
 struct SaSettings {
     uint8_t  saVersion;
@@ -35,22 +47,25 @@ class SmartAudio : public VtxProtocol {
 public:
     void begin() override;
     bool getSettings(VtxStatus& out) override;
-    bool setChannel(uint8_t band, uint8_t channel, VtxStatus& out) override;
-    bool setFrequency(uint16_t freqMhz, VtxStatus& out) override;
-    bool setPower(uint8_t powerIndex, VtxStatus& out) override;
-    bool setPitMode(bool enable, VtxStatus& out) override;
+    bool setChannel(uint8_t band, uint8_t channel) override;
+    bool setFrequency(uint16_t freqMhz) override;
+    bool setPower(uint16_t powerValue) override;
+    bool setPitMode(bool enable) override;
 
     static uint8_t   crc8dvb(const uint8_t* data, size_t data_len, uint8_t crc_seed = 0);
     static size_t    buildSetFreqFrame(uint8_t* frame, size_t frame_capacity, uint16_t freqMhz);
-    static size_t    buildSetPowerFrame(uint8_t* frame, size_t frame_capacity, uint8_t powerIndex);
+    static size_t    buildSetPowerFrame(uint8_t* frame, size_t frame_capacity, uint8_t powerByte);
     static size_t    buildSetChannelFrame(uint8_t* frame, size_t frame_capacity, uint8_t saChannelByte);
+    static size_t    buildSetModeFrame(uint8_t* frame, size_t frame_capacity, uint8_t mode);
     static size_t    buildGetSettingsFrame(uint8_t* frame, size_t frame_capacity);
     static bool      parseSettingsBuffer(const uint8_t* response_buf, size_t response_len, SaSettings& out);
+    // Scans raw RX bytes for a valid reply to request `requestCmd` (an SA_CMD_*
+    // value), skipping our own echoed command and any noise. For Get Settings
+    // the parsed settings land in `out`; set-command acks leave it untouched.
+    static bool      findReply(const uint8_t* rx, size_t rx_len, uint8_t requestCmd, SaSettings& out);
     static VtxStatus toVtxStatus(const SaSettings& sa); // public for unit tests
 
 private:
-    uint8_t _lastPowerIndex = 0;
-    uint8_t _saVersion      = 0;  // cached from last successful Get Settings response
-    void sendFrame(const uint8_t* frame, size_t len);
-    bool parseResponse(SaSettings& out);
+    uint8_t _saVersion = 0;  // cached from last successful Get Settings response
+    bool transact(const uint8_t* frame, size_t len, SaSettings& out);
 };

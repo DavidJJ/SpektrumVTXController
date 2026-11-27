@@ -26,19 +26,20 @@ public:
 
     void begin() override;
     bool getSettings(VtxStatus& out) override;
-    bool setChannel(uint8_t band, uint8_t channel, VtxStatus& out) override;
-    bool setFrequency(uint16_t freqMhz, VtxStatus& out) override;
-    bool setPower(uint8_t powerIndex, VtxStatus& out) override;
-    bool setPitMode(bool enable, VtxStatus& out) override;
+    bool setChannel(uint8_t band, uint8_t channel) override;
+    bool setFrequency(uint16_t freqMhz) override;
+    bool setPower(uint16_t powerMw) override;
+    bool setPitMode(bool enable) override;
 
     // Static — unit-testable in native build without hardware
     static void    buildFrame(uint8_t* frame, uint8_t cmd, uint16_t param = 0);
     static uint8_t checksum(const uint8_t* frame);
     static bool    parseConfigResponse(const uint8_t* frame, TrampSettings& out);
-    VtxStatus      toVtxStatus(const TrampSettings& ts) const;  // public for unit tests
+    static VtxStatus toVtxStatus(const TrampSettings& ts);  // public for unit tests
 
 private:
     const VtxConfig& _cfg;
     void sendFrame(const uint8_t* frame);
+    bool sendCommand(uint8_t cmd, uint16_t param);
     bool parseResponse(TrampSettings& ts);
 };

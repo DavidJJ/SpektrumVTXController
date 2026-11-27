@@ -1,5 +1,16 @@
 #include "SmartAudio.h"
 
+// Unify Pro channel table (TBS spec "Set Channel"): A1..A8, B, E, F, R8 = entry 39.
+// In channel mode the Get Settings frequency field is stale, so the real
+// frequency comes from here (same as Betaflight vtxSAGetFreq).
+static const uint16_t SA_CHANNEL_FREQ[SA_NUM_CHANNELS] = {
+    5865, 5845, 5825, 5805, 5785, 5765, 5745, 5725, // A
+    5733, 5752, 5771, 5790, 5809, 5828, 5847, 5866, // B
+    5705, 5685, 5665, 5645, 5885, 5905, 5925, 5945, // E
+    5740, 5760, 5780, 5800, 5820, 5840, 5860, 5880, // F
+    5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917, // R
+};
+
 uint8_t SmartAudio::crc8dvb(const uint8_t* data, size_t data_len, uint8_t crc_seed) {
     uint8_t crc = crc_seed;
     for (size_t byte_idx = 0; byte_idx < data_len; byte_idx++) {
@@ -24,13 +35,13 @@ size_t SmartAudio::buildSetFreqFrame(uint8_t* frame, size_t frame_capacity, uint
     return 7;
 }
 
-size_t SmartAudio::buildSetPowerFrame(uint8_t* frame, size_t frame_capacity, uint8_t powerIndex) {
+size_t SmartAudio::buildSetPowerFrame(uint8_t* frame, size_t frame_capacity, uint8_t powerByte) {
     if (frame_capacity < 6) return 0;
     frame[0] = 0xAA;
     frame[1] = 0x55;
     frame[2] = SA_CMD_SET_POWER;
     frame[3] = 0x01;
-    frame[4] = powerIndex;
+    frame[4] = powerByte;
     frame[5] = crc8dvb(&frame[0], 5);  // CRC over full frame per Betaflight spec
     return 6;
 }
@@ -46,6 +57,17 @@ size_t SmartAudio::buildSetChannelFrame(uint8_t* frame, size_t frame_capacity, u
     return 6;
 }
 
+size_t SmartAudio::buildSetModeFrame(uint8_t* frame, size_t frame_capacity, uint8_t mode) {
+    if (frame_capacity < 6) return 0;
+    frame[0] = 0xAA;
+    frame[1] = 0x55;
+    frame[2] = SA_CMD_SET_MODE;
+    frame[3] = 0x01;
+    frame[4] = mode;
+    frame[5] = crc8dvb(&frame[0], 5);  // CRC over full frame per Betaflight spec
+    return 6;
+}
+
 size_t SmartAudio::buildGetSettingsFrame(uint8_t* frame, size_t frame_capacity) {
     if (frame_capacity < 5) return 0;
     frame[0] = 0xAA;
@@ -56,29 +78,30 @@ size_t SmartAudio::buildGetSettingsFrame(uint8_t* frame, size_t frame_capacity) 
     return 5;
 }
 
+// VTX replies use [cmd][len][data...][crc] where len counts the data bytes
+// plus the CRC (TBS spec: V2 Get Settings is "0x09 0x06" with 5 data bytes).
+// The CRC covers [cmd][len][data] — the preamble is not included.
+// Returns the number of data bytes, or -1 if the frame is incomplete or bad.
+static int replyDataLen(const uint8_t* buf, size_t buf_len) {
+    if (buf_len < 2) return -1;
+    const uint8_t len = buf[1];
+    if (len < 1 || buf_len < static_cast<size_t>(len) + 2) return -1;
+    if (SmartAudio::crc8dvb(buf, len + 1) != buf[len + 1]) return -1;
+    return len - 1;
+}
+
 bool SmartAudio::parseSettingsBuffer(const uint8_t* response_buf, size_t response_len, SaSettings& out) {
-    // Buffer layout (Betaflight sa_rbuf): [cmd][len][channel][power][opMode][freq_hi][freq_lo][crc]
-    if (response_len < 8) return false;
-
-    const uint8_t cmd         = response_buf[0];
-    const uint8_t payload_len = response_buf[1];
-
+    // Buffer layout: [cmd][len][channel][power][opMode][freq_hi][freq_lo]([dBm][count][levels...])[crc]
+    if (response_len < 2) return false;
+    const uint8_t cmd = response_buf[0];
     if (cmd != SA_RSP_GET_SETTINGS_V1 &&
         cmd != SA_RSP_GET_SETTINGS_V2 &&
         cmd != SA_RSP_GET_SETTINGS_V21) return false;
 
-    // V1/V2 have exactly 5 payload bytes.
-    // V2.1 has 6 base bytes plus an optional power-level array, so payload_len >= 6.
-    if (cmd == SA_RSP_GET_SETTINGS_V21) {
-        if (payload_len < 6) return false;
-    } else {
-        if (payload_len != 5) return false;
-    }
-    if (response_len < static_cast<size_t>(payload_len + 3)) return false;
-
-    // CRC covers [cmd][len][payload] only — preamble not included (matches Betaflight CRC8 check)
-    const uint8_t expected_crc = crc8dvb(response_buf, payload_len + 2);
-    if (response_buf[payload_len + 2] != expected_crc) return false;
+    const int data_len = replyDataLen(response_buf, response_len);
+    // V1/V2 carry exactly 5 data bytes; V2.1 adds dBm plus an optional power-level list
+    if (data_len < 5) return false;
+    if (cmd == SA_RSP_GET_SETTINGS_V21 && data_len < 6) return false;
 
     out.saVersion  = (cmd == SA_RSP_GET_SETTINGS_V21) ? 21 :
                      (cmd == SA_RSP_GET_SETTINGS_V2)  ?  2 : 1;
@@ -86,31 +109,55 @@ bool SmartAudio::parseSettingsBuffer(const uint8_t* response_buf, size_t respons
     out.powerIndex = response_buf[3];
     out.opMode     = response_buf[4];
     out.freqMhz    = (static_cast<uint16_t>(response_buf[5]) << 8) | response_buf[6];
-    // powerDbm lives at byte 7 for V2.1; extra power-level bytes beyond that are ignored
-    out.powerDbm   = (payload_len >= 6) ? response_buf[7] : 0;
+    out.powerDbm   = (cmd == SA_RSP_GET_SETTINGS_V21) ? response_buf[7] : 0;
     return true;
+}
+
+bool SmartAudio::findReply(const uint8_t* rx, size_t rx_len, uint8_t requestCmd, SaSettings& out) {
+    // Responses carry the request command shifted right by one (0x05 -> 0x02)
+    const uint8_t expected_rsp = requestCmd >> 1;
+    for (size_t pos = 0; pos + 1 < rx_len; pos++) {
+        if (rx[pos] != 0xAA || rx[pos + 1] != 0x55) continue;
+        const uint8_t* frame     = &rx[pos + 2];
+        const size_t   frame_len = rx_len - pos - 2;
+
+        // Our own echoed command also starts with AA 55; it fails these checks
+        // (odd command byte, CRC in host format), so keep scanning past it.
+        if (requestCmd == SA_CMD_GET_SETTINGS) {
+            if (parseSettingsBuffer(frame, frame_len, out)) return true;
+        } else if (frame_len >= 1 && frame[0] == expected_rsp &&
+                   replyDataLen(frame, frame_len) >= 1) {
+            return true;
+        }
+    }
+    return false;
 }
 
 VtxStatus SmartAudio::toVtxStatus(const SaSettings& sa) {
     VtxStatus v{};
-    v.freqMhz         = sa.freqMhz;
-    v.powerIndex      = sa.powerIndex;
+    const bool by_freq = (sa.opMode & SA_MODE_GET_FREQ_BY_FREQ) != 0;
+    v.freqMhz         = (!by_freq && sa.channel < SA_NUM_CHANNELS) ? SA_CHANNEL_FREQ[sa.channel]
+                                                                   : sa.freqMhz;
+    // V2.1 power is set in dBm, so report dBm as the comparable power value
+    v.powerValue      = (sa.saVersion == 21) ? sa.powerDbm : sa.powerIndex;
     v.powerDbm        = sa.powerDbm;
     v.protocolVersion = sa.saVersion;
-    v.pitMode         = (sa.opMode & 0x01) != 0;
+    v.pitMode         = (sa.opMode & SA_MODE_GET_PITMODE) != 0;
     return v;
 }
 
 #ifndef UNIT_TEST
 #include <Arduino.h>
+#include <driver/uart.h>
 #include "pins.h"
 
-// SA is a single-wire half-duplex bus. TX and RX share GPIO3 via the GPIO matrix.
+// SA is a single-wire half-duplex bus; TX and RX pins are both tied to the VTX wire.
 static HardwareSerial saSerial(1);  // UART1
+static constexpr uart_port_t SA_UART = UART_NUM_1;
 
 static void logHexPacket(const char* label, const uint8_t* buf, size_t len) {
-    char hex_str[64] = {};
-    for (size_t i = 0; i < len && i * 3 + 3 <= sizeof(hex_str); i++)
+    char hex_str[97] = {};
+    for (size_t i = 0; i < len && i * 3 + 3 < sizeof(hex_str); i++)
         snprintf(hex_str + i * 3, sizeof(hex_str) - i * 3, "%02X ", buf[i]);
     log_i("%s (%u bytes): %s", label, static_cast<unsigned>(len), hex_str);
 }
@@ -119,137 +166,95 @@ void SmartAudio::begin() {
     saSerial.begin(4800, SERIAL_8N2, PIN_VTXOUTPUT_RX, PIN_VTXOUTPUT_TX);
 }
 
-void SmartAudio::sendFrame(const uint8_t* frame, size_t frame_len) {
-    // SmartAudio spec requires a 0x00 lead-in byte before every command frame.
+bool SmartAudio::transact(const uint8_t* frame, size_t frame_len, SaSettings& out) {
+    while (saSerial.available()) saSerial.read();  // drop stale bytes
+
+    // The spec asks for 2 stop bits on the way out, but VTXs reply with 1 and
+    // send bytes back-to-back. The ESP32 receiver enforces the configured stop
+    // bit count, so receiving at 8N2 desyncs after the first two bytes: an Emax
+    // reply of "AA 55 09 06 27 01 08 17 1D .." arrived as "AA 55 C8 27 40 E8 D4 F9".
+    // STM32 (Betaflight) only checks the first stop bit, which is why it works there.
+    uart_set_stop_bits(SA_UART, UART_STOP_BITS_2);
+    // The line must be low before a frame; a 0x00 lead-in byte does that (TBS spec).
     saSerial.write(static_cast<uint8_t>(0x00));
     saSerial.write(frame, frame_len);
     saSerial.flush();
-    // Discard the loopback echo: TX wire is physically tied to RX wire, so our own bytes appear on RX.
-    const size_t   total_sent    = 1 + frame_len;
-    const uint32_t echo_deadline = millis() + 10;
-    uint8_t echo_buf[17]         = {};
-    size_t  echo_bytes_discarded = 0;
-    while (echo_bytes_discarded < total_sent && millis() < echo_deadline) {
-        if (saSerial.available()) echo_buf[echo_bytes_discarded++] = saSerial.read();
-    }
-    log_i("[SA] sent %u bytes (incl 0x00 lead-in), echo-discarded %u/%u",
-          static_cast<unsigned>(total_sent), echo_bytes_discarded, static_cast<unsigned>(total_sent));
-    logHexPacket("[SA] echo", echo_buf, echo_bytes_discarded);
-}
+    uart_set_stop_bits(SA_UART, UART_STOP_BITS_1);
 
-bool SmartAudio::parseResponse(SaSettings& out) {
-    // V2.1 extended responses (with power-level array) can reach ~24 bytes on the wire.
-    constexpr size_t buffer_size = 32;
-    uint8_t  rx_buf[buffer_size] = {};
-    size_t   bytes_received      = 0;
-    const uint32_t read_deadline = millis() + SA_RESPONSE_TIMEOUT_MS;
-    while (bytes_received < sizeof(rx_buf) && millis() < read_deadline) {
-        if (saSerial.available()) rx_buf[bytes_received++] = saSerial.read();
-    }
-    logHexPacket("[SA] parseResponse: read", rx_buf, bytes_received);
-
-    // Scan for 0xAA 0x55 preamble; Betaflight's saReceiveFrame does the same.
-    for (int scan_pos = 0; scan_pos + 1 < static_cast<int>(bytes_received); scan_pos++) {
-        if (rx_buf[scan_pos] != 0xAA || rx_buf[scan_pos + 1] != 0x55) continue;
-
-        const uint8_t* frame_start          = &rx_buf[scan_pos + 2];
-        const int      bytes_after_preamble = static_cast<int>(bytes_received) - scan_pos - 2;
-        if (bytes_after_preamble < 3) break;
-
-        // Try Get Settings response (V1/V2/V2.1) — needs at least 8 bytes post-preamble.
-        if (bytes_after_preamble >= 8) {
-            SaSettings candidate{};
-            if (SmartAudio::parseSettingsBuffer(frame_start, bytes_after_preamble, candidate)) {
-                out = candidate;
-                _saVersion = out.saVersion;
-                log_i("[SA] parseResponse: v%u freq=%u powerIdx=%u",
-                      out.saVersion, out.freqMhz, out.powerIndex);
-                return true;
-            }
+    // Our TX bytes echo back on RX ahead of the reply; findReply skips them.
+    uint8_t  rx_buf[48]     = {};
+    size_t   bytes_received = 0;
+    const uint32_t deadline = millis() + SA_RESPONSE_TIMEOUT_MS;
+    while (bytes_received < sizeof(rx_buf) && millis() < deadline) {
+        if (!saSerial.available()) continue;
+        rx_buf[bytes_received++] = saSerial.read();
+        if (findReply(rx_buf, bytes_received, frame[2], out)) {
+            logHexPacket("[SA] reply", rx_buf, bytes_received);
+            return true;
         }
-
-        // Try set-command ack — V2+ VTXes echo back (request_cmd >> 1) after every Set command.
-        // Betaflight vtx_smartaudio.c saProcessResponse() accepts these same codes.
-        if (bytes_after_preamble >= 5) {
-            const uint8_t resp_cmd = frame_start[0];
-            const uint8_t resp_len = frame_start[1];  // payload_len byte from VTX
-            const bool    is_set_ack = (resp_cmd == SA_RSP_SET_POWER  ||
-                                        resp_cmd == SA_RSP_SET_CHANNEL ||
-                                        resp_cmd == SA_RSP_SET_FREQ    ||
-                                        resp_cmd == SA_RSP_SET_MODE);
-            if (is_set_ack && bytes_after_preamble >= static_cast<int>(resp_len + 3)) {
-                const uint8_t expected_crc = SmartAudio::crc8dvb(frame_start, resp_len + 2);
-                if (frame_start[resp_len + 2] == expected_crc) {
-                    // Extract the one field each ack carries.
-                    if (resp_cmd == SA_RSP_SET_FREQ && resp_len >= 3) {
-                        out.freqMhz = (static_cast<uint16_t>(frame_start[2]) << 8) | frame_start[3];
-                    }
-                    out.saVersion = _saVersion;
-                    log_i("[SA] parseResponse: set-cmd ack 0x%02X", resp_cmd);
-                    return true;
-                }
-            }
-        }
-
-        log_i("[SA] parseResponse: bad frame after preamble");
-        break;
     }
-    log_i("[SA] parseResponse: no valid frame in %d bytes", bytes_received);
+    logHexPacket("[SA] no valid reply, read", rx_buf, bytes_received);
     return false;
 }
 
 bool SmartAudio::getSettings(VtxStatus& out) {
     uint8_t frame[8];
     const size_t frame_len = buildGetSettingsFrame(frame, sizeof(frame));
-    sendFrame(frame, frame_len);
     SaSettings sa{};
-    if (!parseResponse(sa)) return false;
+    if (!transact(frame, frame_len, sa)) return false;
+    _saVersion = sa.saVersion;
     out = toVtxStatus(sa);
+    log_i("[SA] v%u freq=%u power=%u mode=0x%02X", sa.saVersion, out.freqMhz, out.powerValue, sa.opMode);
     return true;
 }
 
-bool SmartAudio::setFrequency(uint16_t freqMhz, VtxStatus& out) {
+bool SmartAudio::setFrequency(uint16_t freqMhz) {
     uint8_t frame[8];
     const size_t frame_len = buildSetFreqFrame(frame, sizeof(frame), freqMhz);
-    sendFrame(frame, frame_len);
-    SaSettings sa{};
-    if (!parseResponse(sa)) return false;
-    out = toVtxStatus(sa);
-    return true;
+    SaSettings ack{};
+    return transact(frame, frame_len, ack);
 }
 
-bool SmartAudio::setPower(uint8_t powerIndex, VtxStatus& out) {
+bool SmartAudio::setPower(uint16_t powerValue) {
+    // V2.1 takes dBm with the MSB set; older versions take the power byte as-is
+    // (Betaflight vtxSASetPowerByIndex).
+    const bool by_dbm = (_saVersion == 21);
+    if (powerValue > (by_dbm ? 0x7F : 0xFF)) return false;
+    const uint8_t power_byte = by_dbm ? (SA_POWER_DBM_FLAG | powerValue) : powerValue;
     uint8_t frame[8];
-    const size_t frame_len = buildSetPowerFrame(frame, sizeof(frame), powerIndex);
-    sendFrame(frame, frame_len);
-    SaSettings sa{};
-    if (!parseResponse(sa)) return false;
-    _lastPowerIndex = powerIndex;
-    out = toVtxStatus(sa);
-    return true;
+    const size_t frame_len = buildSetPowerFrame(frame, sizeof(frame), power_byte);
+    SaSettings ack{};
+    return transact(frame, frame_len, ack);
 }
 
-bool SmartAudio::setPitMode(bool enable, VtxStatus& out) {
-    const uint8_t power_to_send = enable ? 0 : _lastPowerIndex;
+bool SmartAudio::setPitMode(bool enable) {
+    // Mirrors Betaflight vtxSASetPitMode:
+    //  - V1 has no pit mode.
+    //  - V2.0 cannot enter pit mode from software, only leave it.
+    //  - V2.1 enters pit mode with "set power 0 dBm", which (unlike Set Mode)
+    //    does not make the VTX boot into pit mode next time.
+    // Every Set Mode carries the unlock bit; without it the VTX locks itself.
     uint8_t frame[8];
-    const size_t frame_len = buildSetPowerFrame(frame, sizeof(frame), power_to_send);
-    sendFrame(frame, frame_len);
-    SaSettings sa{};
-    if (!parseResponse(sa)) return false;
-    out = toVtxStatus(sa);
-    return true;
+    size_t  frame_len;
+    if (_saVersion < 2) return false;
+    if (enable) {
+        if (_saVersion != 21) return false;
+        frame_len = buildSetPowerFrame(frame, sizeof(frame), SA_POWER_DBM_FLAG | 0);
+    } else {
+        frame_len = buildSetModeFrame(frame, sizeof(frame), SA_MODE_CLR_PITMODE | SA_MODE_SET_UNLOCK);
+    }
+    SaSettings ack{};
+    return transact(frame, frame_len, ack);
 }
 
-bool SmartAudio::setChannel(uint8_t band, uint8_t channel, VtxStatus& out) {
-    if (band >= 5) return false;
+bool SmartAudio::setChannel(uint8_t band, uint8_t channel) {
+    if (band >= 5 || channel >= 8) return false;
+    // Spektrum band order F, R, E, B, A -> SA table order A=0, B, E, F, R=4
     static const uint8_t SA_BAND[5] = {3, 4, 2, 1, 0};
     const uint8_t sa_ch = SA_BAND[band] * 8 + channel;
     uint8_t frame[8];
     const size_t frame_len = buildSetChannelFrame(frame, sizeof(frame), sa_ch);
-    sendFrame(frame, frame_len);
-    SaSettings sa{};
-    if (!parseResponse(sa)) return false;
-    out = toVtxStatus(sa);
-    return true;
+    SaSettings ack{};
+    return transact(frame, frame_len, ack);
 }
 #endif

@@ -13,6 +13,7 @@
 #include "IrcTramp.h"
 #include "OpenVtx.h"
 #include "HdZero.h"
+#include "VtxController.h"
 
 Display     display;
 VtxConfig   config;
@@ -26,13 +27,14 @@ static IrcTramp   trampDriver(config);
 static OpenVtx    openVtxDriver;
 static HdZero     hdZeroDriver;
 
-static VtxProtocol* vtx = &saDriver;
+static VtxProtocol*  vtx = &saDriver;
+static VtxController vtxCtl(config);
 
 VtxState state = {};
 
 static uint32_t last_display_update = 0;
 static constexpr uint32_t DISPLAY_INTERVAL_MS  = 500;
-static constexpr uint32_t LINK_TIMEOUT_MS      = 3000;
+static constexpr uint32_t SRXL_TIMEOUT_MS      = 3000;
 static constexpr uint32_t BOOT_WIFI_DISPLAY_MS = 10000;
 static constexpr uint32_t BUTTON_DEBOUNCE_MS   = 50;
 
@@ -42,13 +44,18 @@ static uint32_t    bootWifiEndMs = 0;
 static bool        lastBtnState  = true;
 static uint32_t    lastBtnChange = 0;
 
-static void applySettings(VtxState& s, const VtxStatus& v) {
-    s.vtxSettingsValid   = true;
-    s.vtxProtocolVersion = v.protocolVersion;
-    s.vtxFreqMhz         = v.freqMhz;
-    s.vtxPowerIndex      = v.powerIndex;
-    s.vtxPowerDbm        = v.powerDbm;
-    s.pitMode            = v.pitMode;
+// Copies what the VTX last reported into the shared state shown on the OLED/web UI.
+static void updateVtxState(uint32_t now) {
+    state.vtxLinked = vtxCtl.linked(now);
+    if (!vtxCtl.hasStatus()) return;
+    const VtxStatus& v = vtxCtl.status();
+    state.vtxSettingsValid   = true;
+    state.vtxProtocolVersion = v.protocolVersion;
+    state.vtxFreqMhz         = v.freqMhz;
+    state.vtxPowerValue      = v.powerValue;
+    state.vtxPowerLevel      = vtxCtl.powerLevelFor(v.powerValue);
+    state.vtxPowerDbm        = v.powerDbm;
+    state.pitMode            = v.pitMode;
 }
 
 void setup() {
@@ -72,6 +79,8 @@ void setup() {
     state.srxlChannel   = config.channel;
     state.powerLevel    = config.powerLevel;
     state.activeFreqMhz = config.freqTable[config.band][config.channel];
+    state.vtxPowerLevel = VtxController::NO_POWER_LEVEL;
+    strncpy(state.vtxProtocol, config.protocol, sizeof(state.vtxProtocol) - 1);
 
     log_i("display ok, starting wifi");
     display.showMessage("Starting WiFi...", config.wifiSsid);
@@ -89,24 +98,11 @@ void setup() {
     log_i("srxl2 begin");
     srxl2.begin();
     log_i("srxl2 begin done");
-    log_i("vtx begin");
-    vtx->begin();
-    log_i("vtx begin done");
+    // The controller finds the VTX from loop(); a missing or silent VTX no
+    // longer stops SRXL2, the display, or web UI restarts from running.
+    log_i("vtx begin (%s)", config.protocol);
+    vtxCtl.begin(vtx);
 
-    while (!state.vtxSettingsValid){
-        //loop until vtxSettings are valid.
-        VtxStatus vs{};
-        if (vtx->getSettings(vs)) {
-            applySettings(state, vs);
-            state.vtxLastRxMs = millis();
-        } else {
-            //wait a quarter second between attempts.
-            delay(250);
-        }
-    }
-
-    state.vtxLinked = state.vtxSettingsValid &&
-                      (millis() - state.vtxLastRxMs <= LINK_TIMEOUT_MS);
     bootWifiEndMs = millis() + BOOT_WIFI_DISPLAY_MS;
 }
 
@@ -123,69 +119,33 @@ void loop() {
                             state.pitMode ? 1 : 0, state.powerLevel, 0);
     }
     if (gotVtx) {
-        state.srxlBand     = pkt.band;
-        state.srxlChannel  = pkt.channel;
-        state.powerLevel   = pkt.power;
-        state.pitMode      = pkt.pit;
         state.srxlActive   = true;
         state.srxlLastRxMs = millis();
-
-        const uint8_t b = pkt.band    < VTX_NUM_BANDS    ? pkt.band    : 0;
-        const uint8_t c = pkt.channel < VTX_NUM_CHANNELS ? pkt.channel : 0;
-        if (b != pkt.band || c != pkt.channel) {
-            Serial.printf("[SRXL2] OOB packet: band=%u ch=%u — clamped to [%u][%u]\n",
-                          pkt.band, pkt.channel, b, c);
+        if (vtxCtl.requestChannel(pkt.band, pkt.channel)) {
+            state.srxlBand      = pkt.band;
+            state.srxlChannel   = pkt.channel;
+            state.activeFreqMhz = config.freqTable[pkt.band][pkt.channel];
+        } else {
+            Serial.printf("[SRXL2] OOB packet: band=%u ch=%u ignored\n", pkt.band, pkt.channel);
         }
-        const uint16_t freq = config.freqTable[b][c];
-        state.activeFreqMhz = freq;
-
-        VtxStatus vs{};
-        if (vtx->setFrequency(freq, vs)) {
-            applySettings(state, vs);
-            delay(50);
-            const uint8_t saIdx = (pkt.power < VTX_POWER_LEVELS)
-                                  ? static_cast<uint8_t>(
-                                        config.vtxPowerMap[pkt.power].outputValue > 255u
-                                        ? 255u
-                                        : config.vtxPowerMap[pkt.power].outputValue)
-                                  : 0;
-            if (vtx->setPower(saIdx, vs)) {
-                applySettings(state, vs);
-                state.vtxLastRxMs = millis();
-            }
-            if (vtx->setPitMode(pkt.pit, vs)) {
-                applySettings(state, vs);
-            }
-        }
+        if (vtxCtl.requestPowerLevel(pkt.power)) state.powerLevel = pkt.power;
+        vtxCtl.requestPitMode(pkt.pit);
     }
 
     VtxCmd webCmd{};
     if (web_ui.pollVtxCmd(webCmd)) {
-        const uint8_t b = webCmd.band    < VTX_NUM_BANDS    ? webCmd.band    : 0;
-        const uint8_t c = webCmd.channel < VTX_NUM_CHANNELS ? webCmd.channel : 0;
-        const uint16_t freq = config.freqTable[b][c];
-        state.srxlBand      = b;
-        state.srxlChannel   = c;
+        // WebUI already range-checked band/channel/power
+        vtxCtl.requestChannel(webCmd.band, webCmd.channel);
+        vtxCtl.requestPowerLevel(webCmd.powerLevel);
+        state.srxlBand      = webCmd.band;
+        state.srxlChannel   = webCmd.channel;
         state.powerLevel    = webCmd.powerLevel;
-        state.activeFreqMhz = freq;
-        VtxStatus vs{};
-        if (vtx->setChannel(b, c, vs)) {
-            applySettings(state, vs);
-            delay(50);
-            const uint8_t saIdx = (webCmd.powerLevel < VTX_POWER_LEVELS)
-                                  ? static_cast<uint8_t>(
-                                        config.vtxPowerMap[webCmd.powerLevel].outputValue > 255u
-                                        ? 255u
-                                        : config.vtxPowerMap[webCmd.powerLevel].outputValue)
-                                  : 0;
-            if (vtx->setPower(saIdx, vs)) {
-                applySettings(state, vs);
-                state.vtxLastRxMs = millis();
-            }
-        }
+        state.activeFreqMhz = config.freqTable[webCmd.band][webCmd.channel];
     }
 
     const uint32_t now = millis();
+    vtxCtl.tick(now);
+    updateVtxState(now);
 
     const bool btnState = (digitalRead(PIN_BUTTON) == HIGH);
     if (btnState != lastBtnState && (now - lastBtnChange) > BUTTON_DEBOUNCE_MS) {
@@ -202,11 +162,8 @@ void loop() {
         bootWifiEndMs = 0;
     }
 
-    if (state.srxlActive && now - state.srxlLastRxMs > LINK_TIMEOUT_MS)
+    if (state.srxlActive && now - state.srxlLastRxMs > SRXL_TIMEOUT_MS)
         state.srxlActive = false;
-
-    state.vtxLinked = state.vtxSettingsValid &&
-                      (now - state.vtxLastRxMs <= LINK_TIMEOUT_MS);
 
     if (now - last_display_update > DISPLAY_INTERVAL_MS) {
         last_display_update = now;

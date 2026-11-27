@@ -16,9 +16,11 @@ static String serializeState(const VtxState& s) {
     JsonDocument doc;
     doc["vtxLinked"]          = s.vtxLinked;
     doc["vtxSettingsValid"]   = s.vtxSettingsValid;
+    doc["vtxProtocol"]        = s.vtxProtocol;
     doc["vtxProtocolVersion"] = s.vtxProtocolVersion;
     doc["vtxFreqMhz"]         = s.vtxFreqMhz;
-    doc["vtxPowerIndex"]      = s.vtxPowerIndex;
+    doc["vtxPowerValue"]      = s.vtxPowerValue;
+    doc["vtxPowerLevel"]      = s.vtxPowerLevel;
     doc["vtxPowerDbm"]        = s.vtxPowerDbm;
     doc["srxlActive"]         = s.srxlActive;
     String body;

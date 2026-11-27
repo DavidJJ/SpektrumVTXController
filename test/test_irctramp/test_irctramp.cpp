@@ -168,36 +168,19 @@ void test_parse_config_response_wrong_sync_stop() {
 }
 
 void test_to_vtx_status_freq_and_pit() {
-    VtxConfig cfg;
-    cfg.loadDefaults();
-    IrcTramp tramp(cfg);
     TrampSettings ts{ .freqMhz = 5800, .confPowerMw = 0, .pitMode = true };
-    VtxStatus v = tramp.toVtxStatus(ts);
+    VtxStatus v = IrcTramp::toVtxStatus(ts);
     TEST_ASSERT_EQUAL_UINT16(5800, v.freqMhz);
     TEST_ASSERT_TRUE(v.pitMode);
     TEST_ASSERT_EQUAL_UINT8(0,  v.powerDbm);
     TEST_ASSERT_EQUAL_UINT8(0,  v.protocolVersion);
 }
 
-void test_to_vtx_status_power_index_lookup() {
-    VtxConfig cfg;
-    cfg.loadDefaults();
-    // Override index 2 to a unique value (100 mW) for a clean test
-    cfg.vtxPowerMap[2].outputValue = 100;
-    IrcTramp tramp(cfg);
-    TrampSettings ts{ .freqMhz = 5800, .confPowerMw = 100, .pitMode = false };
-    VtxStatus v = tramp.toVtxStatus(ts);
-    TEST_ASSERT_EQUAL_UINT8(2, v.powerIndex);
-}
-
-void test_to_vtx_status_power_index_no_match_returns_zero() {
-    VtxConfig cfg;
-    cfg.loadDefaults();
-    IrcTramp tramp(cfg);
-    // 999 mW is not in any default map entry
-    TrampSettings ts{ .freqMhz = 5800, .confPowerMw = 999, .pitMode = false };
-    VtxStatus v = tramp.toVtxStatus(ts);
-    TEST_ASSERT_EQUAL_UINT8(0, v.powerIndex);
+void test_to_vtx_status_power_value_is_mw() {
+    // powerValue must be in the same units setPower() takes (mW for Tramp)
+    TrampSettings ts{ .freqMhz = 5800, .confPowerMw = 400, .pitMode = false };
+    VtxStatus v = IrcTramp::toVtxStatus(ts);
+    TEST_ASSERT_EQUAL_UINT16(400, v.powerValue);
 }
 
 int main(int argc, char **argv) {
@@ -220,7 +203,6 @@ int main(int argc, char **argv) {
     RUN_TEST(test_parse_config_response_wrong_cmd_byte);
     RUN_TEST(test_parse_config_response_wrong_sync_stop);
     RUN_TEST(test_to_vtx_status_freq_and_pit);
-    RUN_TEST(test_to_vtx_status_power_index_lookup);
-    RUN_TEST(test_to_vtx_status_power_index_no_match_returns_zero);
+    RUN_TEST(test_to_vtx_status_power_value_is_mw);
     return UNITY_END();
 }

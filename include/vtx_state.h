@@ -8,12 +8,13 @@ struct VtxState {
     bool     pitMode;
     uint16_t activeFreqMhz;
     bool     vtxLinked;
-    uint32_t vtxLastRxMs;
     bool     srxlActive;
     uint32_t srxlLastRxMs;
     bool     vtxSettingsValid;
+    char     vtxProtocol[16];    // protocol running since boot ("smartaudio", "tramp", ...)
     uint8_t  vtxProtocolVersion;
     uint16_t vtxFreqMhz;
-    uint8_t  vtxPowerIndex;
+    uint16_t vtxPowerValue;      // raw value reported by the VTX (SA power byte/dBm, Tramp mW)
+    uint8_t  vtxPowerLevel;      // Spektrum power level mapped to that value, 0xFF if none
     uint8_t  vtxPowerDbm;
 };

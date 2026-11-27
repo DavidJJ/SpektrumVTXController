@@ -68,14 +68,11 @@ es.addEventListener('state', function(e) {
   }
 
   if (s.vtxSettingsValid) {
-    var ver = s.vtxProtocolVersion === 21 ? 'SA V2.1' : 'SA V2';
+    var ver = protocolLabel(s.vtxProtocol, s.vtxProtocolVersion);
     stSub.textContent = ver;
     document.getElementById('vtxBadge').textContent = ver;
     document.getElementById('st-freq').textContent  = s.vtxFreqMhz + ' MHz';
-    document.getElementById('st-power').textContent =
-      s.vtxProtocolVersion === 21
-        ? s.vtxPowerIndex + ' (' + s.vtxPowerDbm + ' dBm)'
-        : String(s.vtxPowerIndex);
+    document.getElementById('st-power').textContent = powerLabel(s);
   } else {
     stSub.textContent = 'No settings';
     document.getElementById('st-freq').textContent  = '— MHz';
@@ -84,6 +81,25 @@ es.addEventListener('state', function(e) {
 
   document.getElementById('st-srxl').textContent = s.srxlActive ? 'SRXL OK' : 'SRXL —';
 });
+
+function protocolLabel(protocol, version) {
+  if (protocol === 'smartaudio') {
+    return version === 21 ? 'SA V2.1' : version === 2 ? 'SA V2' : 'SA V1';
+  }
+  if (protocol === 'tramp')   return 'Tramp';
+  if (protocol === 'openvtx') return 'OpenVTX';
+  if (protocol === 'hdzero')  return 'HDZero';
+  return protocol || 'VTX';
+}
+
+// Show the power-map label the VTX value maps to, plus the raw value.
+function powerLabel(s) {
+  var entry = (s.vtxPowerLevel !== 255) ? cfg.vtxPowerMap[s.vtxPowerLevel] : null;
+  var text  = (entry && entry.outputLabel) ? entry.outputLabel + ' (' + s.vtxPowerValue + ')'
+                                           : String(s.vtxPowerValue);
+  if (s.vtxPowerDbm) text += ' · ' + s.vtxPowerDbm + ' dBm';
+  return text;
+}
 
 es.onerror = function() {
   document.getElementById('connDot').className = 'conn-dot';
