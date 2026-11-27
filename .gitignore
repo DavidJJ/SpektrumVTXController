@@ -2,3 +2,5 @@
 .cache
 .claude/worktrees*
 compile_commands.json
+.obsidian/workspace.json
+.claude/settings.local.json
