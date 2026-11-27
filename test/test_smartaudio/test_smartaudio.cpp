@@ -351,6 +351,13 @@ void test_toVtxStatus_channel_mode_uses_channel_table() {
     TEST_ASSERT_EQUAL_UINT16(5845, SmartAudio::toVtxStatus(sa).freqMhz);
 }
 
+void test_channel_for_freq() {
+    TEST_ASSERT_EQUAL_INT(0,  SmartAudio::channelForFreq(5865));  // A1
+    TEST_ASSERT_EQUAL_INT(39, SmartAudio::channelForFreq(5917));  // R8
+    TEST_ASSERT_EQUAL_INT(36, SmartAudio::channelForFreq(5806));  // R5
+    TEST_ASSERT_EQUAL_INT(-1, SmartAudio::channelForFreq(5555));  // custom
+}
+
 void test_build_set_mode_frame() {
     uint8_t frame[8];
     size_t len = SmartAudio::buildSetModeFrame(frame, sizeof(frame), SA_MODE_CLR_PITMODE | SA_MODE_SET_UNLOCK);
@@ -431,6 +438,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_find_reply_set_power_ack_spec_example);
     RUN_TEST(test_find_reply_set_freq_ack_spec_example);
     RUN_TEST(test_find_reply_wrong_ack_code_returns_false);
+    RUN_TEST(test_channel_for_freq);
     RUN_TEST(test_build_set_mode_frame);
     RUN_TEST(test_build_set_mode_spec_example_crc);
     RUN_TEST(test_build_set_channel_frame_length);

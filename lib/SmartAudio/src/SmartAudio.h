@@ -64,6 +64,8 @@ public:
     // the parsed settings land in `out`; set-command acks leave it untouched.
     static bool      findReply(const uint8_t* rx, size_t rx_len, uint8_t requestCmd, SaSettings& out);
     static VtxStatus toVtxStatus(const SaSettings& sa); // public for unit tests
+    // Index into the 40-entry SA channel table for `freqMhz`, or -1 if absent.
+    static int       channelForFreq(uint16_t freqMhz);
 
 private:
     uint8_t _saVersion = 0;  // cached from last successful Get Settings response

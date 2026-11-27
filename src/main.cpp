@@ -118,9 +118,22 @@ void loop() {
         srxl2.sendTelemetry(state.srxlBand, state.srxlChannel,
                             state.pitMode ? 1 : 0, state.powerLevel, 0);
     }
+    // The receiver repeats the same VTX frame continuously. Only a *change*
+    // from the transmitter is a new request; acting on every repeat would
+    // undo a web-UI change within milliseconds.
+    static VtxPacket lastSrxl{};
+    static bool      haveSrxl = false;
+    const bool srxlChanged = gotVtx &&
+        (!haveSrxl || pkt.band != lastSrxl.band || pkt.channel != lastSrxl.channel ||
+         pkt.power != lastSrxl.power || pkt.pit != lastSrxl.pit);
     if (gotVtx) {
         state.srxlActive   = true;
         state.srxlLastRxMs = millis();
+    }
+    if (srxlChanged) {
+        lastSrxl = pkt;
+        haveSrxl = true;
+        log_i("[SRXL2] band=%u ch=%u power=%u pit=%u", pkt.band, pkt.channel, pkt.power, pkt.pit);
         if (vtxCtl.requestChannel(pkt.band, pkt.channel)) {
             state.srxlBand      = pkt.band;
             state.srxlChannel   = pkt.channel;
@@ -135,6 +148,9 @@ void loop() {
     VtxCmd webCmd{};
     if (web_ui.pollVtxCmd(webCmd)) {
         // WebUI already range-checked band/channel/power
+        log_i("[web] band=%u ch=%u (%u MHz) power=%u -> value %u", webCmd.band, webCmd.channel,
+              config.freqTable[webCmd.band][webCmd.channel], webCmd.powerLevel,
+              config.vtxPowerMap[webCmd.powerLevel].outputValue);
         vtxCtl.requestChannel(webCmd.band, webCmd.channel);
         vtxCtl.requestPowerLevel(webCmd.powerLevel);
         state.srxlBand      = webCmd.band;

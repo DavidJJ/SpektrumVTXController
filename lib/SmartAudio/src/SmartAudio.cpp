@@ -133,6 +133,13 @@ bool SmartAudio::findReply(const uint8_t* rx, size_t rx_len, uint8_t requestCmd,
     return false;
 }
 
+int SmartAudio::channelForFreq(uint16_t freqMhz) {
+    for (int i = 0; i < SA_NUM_CHANNELS; i++) {
+        if (SA_CHANNEL_FREQ[i] == freqMhz) return i;
+    }
+    return -1;
+}
+
 VtxStatus SmartAudio::toVtxStatus(const SaSettings& sa) {
     VtxStatus v{};
     const bool by_freq = (sa.opMode & SA_MODE_GET_FREQ_BY_FREQ) != 0;
@@ -209,8 +216,20 @@ bool SmartAudio::getSettings(VtxStatus& out) {
 }
 
 bool SmartAudio::setFrequency(uint16_t freqMhz) {
+    // Betaflight drives SmartAudio with Set Channel for every band/channel
+    // pick (vtxSASetBandAndChannel) and only uses Set Frequency when the user
+    // enters a frequency directly. Set Channel is the path SA VTXs are known
+    // to honour, so use it whenever the frequency is a standard channel.
     uint8_t frame[8];
-    const size_t frame_len = buildSetFreqFrame(frame, sizeof(frame), freqMhz);
+    size_t  frame_len;
+    const int sa_ch = channelForFreq(freqMhz);
+    if (sa_ch >= 0) {
+        frame_len = buildSetChannelFrame(frame, sizeof(frame), static_cast<uint8_t>(sa_ch));
+        log_i("[SA] set %u MHz via Set Channel %d", freqMhz, sa_ch);
+    } else {
+        frame_len = buildSetFreqFrame(frame, sizeof(frame), freqMhz);
+        log_i("[SA] set %u MHz via Set Frequency", freqMhz);
+    }
     SaSettings ack{};
     return transact(frame, frame_len, ack);
 }
@@ -223,6 +242,7 @@ bool SmartAudio::setPower(uint16_t powerValue) {
     const uint8_t power_byte = by_dbm ? (SA_POWER_DBM_FLAG | powerValue) : powerValue;
     uint8_t frame[8];
     const size_t frame_len = buildSetPowerFrame(frame, sizeof(frame), power_byte);
+    log_i("[SA] set power byte 0x%02X", power_byte);
     SaSettings ack{};
     return transact(frame, frame_len, ack);
 }
