@@ -20,6 +20,24 @@ public:
     static constexpr uint8_t  MAX_RETRIES      = 5;     // set commands per request
     static constexpr uint8_t  NO_POWER_LEVEL   = 0xFF;
 
+    // What was last requested; only the has* fields that are set were asked for.
+    struct Request {
+        bool     hasFreq  = false;
+        bool     hasPower = false;
+        bool     hasPit   = false;
+        uint16_t freqMhz    = 0;
+        uint16_t powerValue = 0;
+        bool     pitMode    = false;
+    };
+
+    // Whether the VTX has confirmed the request, judged only from what it reported.
+    enum class Sync : uint8_t {
+        NoRequest = 0,  // nothing requested since boot
+        Pending   = 1,  // still sending, or waiting to read the VTX back
+        Confirmed = 2,  // the VTX reports every requested value
+        Failed    = 3,  // retries used up and the VTX still disagrees
+    };
+
     explicit VtxController(const VtxConfig& cfg) : _cfg(cfg) {}
 
     void begin(VtxProtocol* vtx);
@@ -35,31 +53,28 @@ public:
     const VtxStatus& status() const    { return _status; }
     uint32_t         lastRxMs() const  { return _lastRxMs; }
     bool             linked(uint32_t nowMs) const;
+    const Request&   request() const   { return _want; }
+    Sync             sync() const;
     // Spektrum power level whose mapped value matches, or NO_POWER_LEVEL.
     uint8_t          powerLevelFor(uint16_t powerValue) const;
 
 private:
-    struct Wanted {
-        bool     hasFreq  = false;
-        bool     hasPower = false;
-        bool     hasPit   = false;
-        uint16_t freqMhz    = 0;
-        uint16_t powerValue = 0;
-        bool     pitMode    = false;
-    };
+    enum class Field : uint8_t { None, Freq, Power, Pit };
 
     const VtxConfig& _cfg;
     VtxProtocol*     _vtx = nullptr;
-    Wanted           _want;
+    Request          _want;
     VtxStatus        _status{};
     bool             _hasStatus   = false;
-    bool             _fresh       = false;  // _status read since the last set command
+    bool             _fresh       = false;  // _status is current (cleared by sets and heartbeats)
+    bool             _readBack    = false;  // VTX read since the last set command
     uint8_t          _retriesLeft = 0;
     bool             _busUsed     = false;
     uint32_t         _lastBusMs   = 0;
     uint32_t         _waitMs      = 0;
     uint32_t         _lastRxMs    = 0;
 
+    Field mismatch() const;
     void readSettings(uint32_t nowMs);
     bool sendNextChange(uint32_t nowMs);
     void markBus(uint32_t nowMs, uint32_t waitMs);

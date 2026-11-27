@@ -50,8 +50,11 @@ var addCh = 1;
 // ── SSE ──────────────────────────────────────────────────────────
 var es = new EventSource('/api/events');
 
+var lastState = null;
+
 es.addEventListener('state', function(e) {
   var s = JSON.parse(e.data);
+  lastState = s;
   var dot      = document.getElementById('vtxDot');
   var stText   = document.getElementById('vtxStatusText');
   var stSub    = document.getElementById('vtxStatusSub');
@@ -71,13 +74,20 @@ es.addEventListener('state', function(e) {
     var ver = protocolLabel(s.vtxProtocol, s.vtxProtocolVersion);
     stSub.textContent = ver;
     document.getElementById('vtxBadge').textContent = ver;
-    document.getElementById('st-freq').textContent  = s.vtxFreqMhz + ' MHz';
+    document.getElementById('st-freq').textContent  = freqText(s.vtxFreqMhz);
     document.getElementById('st-power').textContent = powerLabel(s);
+    document.getElementById('st-pit').hidden     = !s.vtxPitMode;
+    document.getElementById('st-pit-sep').hidden = !s.vtxPitMode;
   } else {
     stSub.textContent = 'No settings';
     document.getElementById('st-freq').textContent  = '— MHz';
     document.getElementById('st-power').textContent = '—';
   }
+
+  var sync = syncLine(s);
+  var syncEl = document.getElementById('st-sync');
+  syncEl.className   = 'sync-line ' + sync[0];
+  syncEl.textContent = sync[1];
 
   document.getElementById('st-srxl').textContent = s.srxlActive ? 'SRXL OK' : 'SRXL —';
 });
@@ -92,13 +102,47 @@ function protocolLabel(protocol, version) {
   return protocol || 'VTX';
 }
 
-// Show the power-map label the VTX value maps to, plus the raw value.
+// "R1 · 5658 MHz" when the frequency is in the channel table, else just MHz.
+function freqText(freq) {
+  for (var b = 0; b < cfg.freqTable.length; b++) {
+    var c = cfg.freqTable[b].indexOf(freq);
+    if (c >= 0) return BAND[b] + (c + 1) + ' · ' + freq + ' MHz';
+  }
+  return freq + ' MHz';
+}
+
+// Power-map label for a raw VTX power value, plus the value itself.
+function powerValueText(value) {
+  for (var i = 0; i < cfg.vtxPowerMap.length; i++) {
+    var entry = cfg.vtxPowerMap[i];
+    if (entry && entry.outputLabel && entry.outputValue === value) {
+      return entry.outputLabel + ' mW (' + value + ')';
+    }
+  }
+  return 'power ' + value;
+}
+
 function powerLabel(s) {
-  var entry = (s.vtxPowerLevel !== 255) ? cfg.vtxPowerMap[s.vtxPowerLevel] : null;
-  var text  = (entry && entry.outputLabel) ? entry.outputLabel + ' (' + s.vtxPowerValue + ')'
-                                           : String(s.vtxPowerValue);
+  var text = powerValueText(s.vtxPowerValue);
   if (s.vtxPowerDbm) text += ' · ' + s.vtxPowerDbm + ' dBm';
   return text;
+}
+
+function requestText(s) {
+  var parts = [];
+  if (s.reqFreqMhz) parts.push(freqText(s.reqFreqMhz));
+  if (s.reqPowerValue != null) parts.push(powerValueText(s.reqPowerValue));
+  return parts.join(', ');
+}
+
+// [cssClass, text] describing whether the VTX confirmed the last request.
+function syncLine(s) {
+  switch (s.vtxSync) {
+    case 1: return ['pending', '⏳ Sending to VTX: ' + requestText(s)];
+    case 2: return ['ok',      '✓ VTX confirmed ' + requestText(s)];
+    case 3: return ['err',     '✗ VTX did not accept ' + requestText(s)];
+    default: return ['', s.vtxSettingsValid ? 'No change requested since boot' : ''];
+  }
 }
 
 es.onerror = function() {
@@ -198,10 +242,38 @@ async function applyVtxSettings() {
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ band: cfg.band, channel: cfg.channel, powerLevel: cfg.powerLevel }),
     });
-    showMsg(msg, res.ok ? 'ok' : 'err', res.ok ? 'Settings applied.' : 'Error: ' + res.status);
+    if (!res.ok) {
+      showMsg(msg, 'err', 'Error: ' + res.status);
+      return;
+    }
+    // The firmware only queued the request; wait for the VTX to report it back.
+    msg.className   = 'status-msg pending';
+    msg.textContent = 'Sent. Waiting for the VTX to confirm…';
+    waitForVtx(msg, cfg.freqTable[cfg.band][cfg.channel],
+               cfg.vtxPowerMap[cfg.powerLevel].outputValue, Date.now() + 8000);
   } catch (err) {
     showMsg(msg, 'err', 'Network error');
   }
+}
+
+function waitForVtx(msg, freq, power, deadline) {
+  var s = lastState;
+  if (s && s.reqFreqMhz === freq && s.reqPowerValue === power) {
+    if (s.vtxSync === 2) {
+      showMsg(msg, 'ok', 'VTX confirmed: ' + freqText(s.vtxFreqMhz) + ', ' + powerLabel(s));
+      return;
+    }
+    if (s.vtxSync === 3) {
+      showMsg(msg, 'err', 'VTX did not accept. It reports ' + freqText(s.vtxFreqMhz) + ', ' + powerLabel(s));
+      return;
+    }
+  }
+  if (Date.now() > deadline) {
+    showMsg(msg, 'err', (s && s.vtxLinked) ? 'No confirmation from the VTX yet.'
+                                           : 'No confirmation: the VTX is not responding.');
+    return;
+  }
+  setTimeout(function() { waitForVtx(msg, freq, power, deadline); }, 250);
 }
 
 // ── WiFi Tab ──────────────────────────────────────────────────────
@@ -495,7 +567,8 @@ function overlayClick(event, id) {
 function showMsg(el, type, text) {
   el.className = 'status-msg ' + type;
   el.textContent = text;
-  setTimeout(function() { el.className = 'status-msg'; }, 3000);
+  clearTimeout(el._hideTimer);
+  el._hideTimer = setTimeout(function() { el.className = 'status-msg'; }, 6000);
 }
 
 function esc(s) {

@@ -22,6 +22,10 @@ static String serializeState(const VtxState& s) {
     doc["vtxPowerValue"]      = s.vtxPowerValue;
     doc["vtxPowerLevel"]      = s.vtxPowerLevel;
     doc["vtxPowerDbm"]        = s.vtxPowerDbm;
+    doc["vtxPitMode"]         = s.vtxPitMode;
+    doc["vtxSync"]            = s.vtxSync;
+    doc["reqFreqMhz"]         = s.reqFreqMhz;
+    if (s.reqHasPower) doc["reqPowerValue"] = s.reqPowerValue;
     doc["srxlActive"]         = s.srxlActive;
     String body;
     serializeJson(doc, body);

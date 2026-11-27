@@ -47,6 +47,11 @@ static uint32_t    lastBtnChange = 0;
 // Copies what the VTX last reported into the shared state shown on the OLED/web UI.
 static void updateVtxState(uint32_t now) {
     state.vtxLinked = vtxCtl.linked(now);
+    const VtxController::Request& req = vtxCtl.request();
+    state.vtxSync       = static_cast<uint8_t>(vtxCtl.sync());
+    state.reqFreqMhz    = req.hasFreq ? req.freqMhz : 0;
+    state.reqPowerValue = req.powerValue;
+    state.reqHasPower   = req.hasPower;
     if (!vtxCtl.hasStatus()) return;
     const VtxStatus& v = vtxCtl.status();
     state.vtxSettingsValid   = true;
@@ -55,6 +60,7 @@ static void updateVtxState(uint32_t now) {
     state.vtxPowerValue      = v.powerValue;
     state.vtxPowerLevel      = vtxCtl.powerLevelFor(v.powerValue);
     state.vtxPowerDbm        = v.powerDbm;
+    state.vtxPitMode         = v.pitMode;
     state.pitMode            = v.pitMode;
 }
 

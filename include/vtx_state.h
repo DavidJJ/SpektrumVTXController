@@ -17,4 +17,10 @@ struct VtxState {
     uint16_t vtxPowerValue;      // raw value reported by the VTX (SA power byte/dBm, Tramp mW)
     uint8_t  vtxPowerLevel;      // Spektrum power level mapped to that value, 0xFF if none
     uint8_t  vtxPowerDbm;
+    bool     vtxPitMode;         // pit mode as reported by the VTX
+    // Last request (SRXL2 or web) and whether the VTX has confirmed it
+    uint8_t  vtxSync;            // VtxController::Sync: 0 none, 1 pending, 2 confirmed, 3 failed
+    uint16_t reqFreqMhz;         // 0 = not requested
+    uint16_t reqPowerValue;
+    bool     reqHasPower;
 };

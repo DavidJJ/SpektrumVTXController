@@ -242,6 +242,50 @@ void test_no_driver_is_harmless() {
     TEST_ASSERT_FALSE(idle.hasStatus());
 }
 
+void test_sync_no_request_before_any_request() {
+    run(1000);
+    TEST_ASSERT_EQUAL(VtxController::Sync::NoRequest, ctl->sync());
+}
+
+void test_sync_pending_then_confirmed() {
+    run(400);
+    ctl->requestChannel(1, 7);
+    TEST_ASSERT_EQUAL(VtxController::Sync::Pending, ctl->sync());
+    now += VtxController::CMD_GAP_MS; ctl->tick(now);  // set sent, not yet read back
+    TEST_ASSERT_EQUAL(VtxController::Sync::Pending, ctl->sync());
+    now += VtxController::CMD_GAP_MS; ctl->tick(now);  // read back
+    TEST_ASSERT_EQUAL(VtxController::Sync::Confirmed, ctl->sync());
+}
+
+void test_sync_stays_confirmed_across_heartbeats() {
+    run(400);
+    ctl->requestChannel(1, 7);
+    run(1000);
+    for (int i = 0; i < 30; i++) {
+        run(VtxController::CMD_GAP_MS);
+        TEST_ASSERT_EQUAL(VtxController::Sync::Confirmed, ctl->sync());
+    }
+}
+
+void test_sync_failed_when_vtx_ignores_command() {
+    vtx->obey = false;
+    run(400);
+    ctl->requestChannel(1, 7);
+    run(20000);
+    TEST_ASSERT_EQUAL(VtxController::Sync::Failed, ctl->sync());
+}
+
+void test_request_reports_wanted_values() {
+    cfg.vtxPowerMap[3].outputValue = 23;
+    ctl->requestChannel(1, 0);
+    ctl->requestPowerLevel(3);
+    TEST_ASSERT_TRUE(ctl->request().hasFreq);
+    TEST_ASSERT_EQUAL_UINT16(5658, ctl->request().freqMhz);
+    TEST_ASSERT_TRUE(ctl->request().hasPower);
+    TEST_ASSERT_EQUAL_UINT16(23, ctl->request().powerValue);
+    TEST_ASSERT_FALSE(ctl->request().hasPit);
+}
+
 int main(int argc, char** argv) {
     UNITY_BEGIN();
     RUN_TEST(test_begin_starts_driver);
@@ -264,5 +308,10 @@ int main(int argc, char** argv) {
     RUN_TEST(test_every_set_is_followed_by_a_read);
     RUN_TEST(test_power_level_for_reverse_lookup);
     RUN_TEST(test_no_driver_is_harmless);
+    RUN_TEST(test_sync_no_request_before_any_request);
+    RUN_TEST(test_sync_pending_then_confirmed);
+    RUN_TEST(test_sync_stays_confirmed_across_heartbeats);
+    RUN_TEST(test_sync_failed_when_vtx_ignores_command);
+    RUN_TEST(test_request_reports_wanted_values);
     return UNITY_END();
 }

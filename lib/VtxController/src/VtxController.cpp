@@ -47,6 +47,7 @@ void VtxController::readSettings(uint32_t nowMs) {
         _status    = s;
         _hasStatus = true;
         _fresh     = true;
+        _readBack  = true;
         _lastRxMs  = nowMs;
         markBus(nowMs, CMD_GAP_MS);
     } else {
@@ -54,24 +55,38 @@ void VtxController::readSettings(uint32_t nowMs) {
     }
 }
 
+// First requested field the VTX doesn't report back, in the order they are sent.
+VtxController::Field VtxController::mismatch() const {
+    // Pit mode can lower power (SmartAudio 2.1 enters pit with "0 dBm"), so
+    // power is not compared while pit mode is wanted.
+    const bool wantPit = _want.hasPit && _want.pitMode;
+    if (_want.hasFreq && _want.freqMhz != _status.freqMhz)                     return Field::Freq;
+    if (_want.hasPower && !wantPit && _want.powerValue != _status.powerValue)  return Field::Power;
+    if (_want.hasPit && _want.pitMode != _status.pitMode)                      return Field::Pit;
+    return Field::None;
+}
+
+VtxController::Sync VtxController::sync() const {
+    if (!_want.hasFreq && !_want.hasPower && !_want.hasPit) return Sync::NoRequest;
+    // Until the VTX has been read back after the last command, nothing is confirmed
+    if (!_hasStatus || !_readBack) return Sync::Pending;
+    if (mismatch() == Field::None) return Sync::Confirmed;
+    return _retriesLeft > 0 ? Sync::Pending : Sync::Failed;
+}
+
 bool VtxController::sendNextChange(uint32_t nowMs) {
     if (_retriesLeft == 0) return false;
 
-    // Pit mode can lower power (SmartAudio 2.1 enters pit with "0 dBm"), so
-    // don't fight it over power while pit mode is wanted.
-    const bool wantPit = _want.hasPit && _want.pitMode;
-    if (_want.hasFreq && _want.freqMhz != _status.freqMhz) {
-        _vtx->setFrequency(_want.freqMhz);
-    } else if (_want.hasPower && !wantPit && _want.powerValue != _status.powerValue) {
-        _vtx->setPower(_want.powerValue);
-    } else if (_want.hasPit && _want.pitMode != _status.pitMode) {
-        _vtx->setPitMode(_want.pitMode);
-    } else {
-        return false;
+    switch (mismatch()) {
+        case Field::Freq:  _vtx->setFrequency(_want.freqMhz);  break;
+        case Field::Power: _vtx->setPower(_want.powerValue);   break;
+        case Field::Pit:   _vtx->setPitMode(_want.pitMode);    break;
+        case Field::None:  return false;
     }
     // Whether or not the VTX acked, re-read before deciding anything else.
     _retriesLeft--;
-    _fresh = false;
+    _fresh    = false;
+    _readBack = false;
     markBus(nowMs, CMD_GAP_MS);
     return true;
 }
