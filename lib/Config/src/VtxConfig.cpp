@@ -91,7 +91,8 @@ bool VtxConfig::fromJson(const JsonDocument& doc) {
         const uint8_t v = doc["powerLevel"];
         if (v < VTX_POWER_LEVELS) powerLevel = v;
     }
-    if (doc["protocol"].is<const char*>())
+    // An unknown name would silently boot SmartAudio, so keep the old one
+    if (doc["protocol"].is<const char*>() && isKnownProtocol(doc["protocol"]))
         strncpy(protocol, doc["protocol"], sizeof(protocol) - 1);
 
     if (doc["freqTable"].is<JsonArrayConst>()) {
@@ -102,7 +103,8 @@ bool VtxConfig::fromJson(const JsonDocument& doc) {
             int c = 0;
             for (const uint16_t freq : chs) {
                 if (c >= VTX_NUM_CHANNELS) break;
-                freqTable[b][c] = freq;
+                if (freq == 0 || (freq >= VTX_FREQ_MIN_MHZ && freq <= VTX_FREQ_MAX_MHZ))
+                    freqTable[b][c] = freq;
                 c++;
             }
             b++;
@@ -125,4 +127,12 @@ bool VtxConfig::fromJson(const JsonDocument& doc) {
         }
     }
     return true;
+}
+
+bool VtxConfig::isKnownProtocol(const char* name) {
+    static const char* const KNOWN[] = {"smartaudio", "tramp", "openvtx", "hdzero"};
+    for (const char* known : KNOWN) {
+        if (strcmp(name, known) == 0) return true;
+    }
+    return false;
 }

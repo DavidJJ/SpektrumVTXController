@@ -29,8 +29,23 @@ bool WiFiMgr::begin(const char* staSsid, const char* staPass,
     const char* finalPass = (apPass && apPass[0])  ? apPass : nullptr;
     const uint8_t ch      = (apChannel >= 1 && apChannel <= 13) ? apChannel : 3;
 
+    // WPA2 needs 8-63 characters; softAP() refuses anything else and the board
+    // would end up with no WiFi at all. An open hotspot keeps it reachable.
+    if (finalPass) {
+        const size_t passLen = strlen(finalPass);
+        if (passLen < 8 || passLen > 63) {
+            log_w("AP password must be 8-63 characters (got %u); starting an open hotspot",
+                  static_cast<unsigned>(passLen));
+            finalPass = nullptr;
+        }
+    }
+
     WiFi.mode(WIFI_AP);
-    WiFi.softAP(finalSsid, finalPass, ch);
+    if (!WiFi.softAP(finalSsid, finalPass, ch)) {
+        log_e("softAP(%s) failed; falling back to open VTXController-Setup", finalSsid);
+        finalSsid = "VTXController-Setup";
+        WiFi.softAP(finalSsid, nullptr, ch);
+    }
     WiFi.setTxPower(WIFI_POWER_13dBm);
     strncpy(mIp,   WiFi.softAPIP().toString().c_str(), sizeof(mIp)   - 1);
     strncpy(mSsid, finalSsid,                          sizeof(mSsid) - 1);

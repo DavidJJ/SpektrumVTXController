@@ -339,6 +339,15 @@ void test_custom_frequency_does_not_chase_channel() {
     TEST_ASSERT_EQUAL(VtxController::Sync::Confirmed, ctl->sync());
 }
 
+void test_empty_table_slot_is_rejected() {
+    cfg.freqTable[2][3] = 0;  // deleted in the web UI
+    run(400);
+    TEST_ASSERT_FALSE(ctl->requestChannel(2, 3));
+    run(2000);
+    TEST_ASSERT_EQUAL(0, vtx->freqSets);
+    TEST_ASSERT_EQUAL(VtxController::Sync::NoRequest, ctl->sync());
+}
+
 int main(int argc, char** argv) {
     UNITY_BEGIN();
     RUN_TEST(test_begin_starts_driver);
@@ -369,5 +378,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_set_frequency_passes_band_and_channel);
     RUN_TEST(test_same_frequency_other_channel_is_corrected);
     RUN_TEST(test_custom_frequency_does_not_chase_channel);
+    RUN_TEST(test_empty_table_slot_is_rejected);
     return UNITY_END();
 }

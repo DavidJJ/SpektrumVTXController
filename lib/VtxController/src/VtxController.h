@@ -44,7 +44,8 @@ public:
 
     void begin(VtxProtocol* vtx);
 
-    // Return false (and change nothing) for out-of-range input.
+    // Return false (and change nothing) for out-of-range input or an empty
+    // (deleted) frequency-table slot.
     bool requestChannel(uint8_t band, uint8_t channel);
     bool requestPowerLevel(uint8_t level);
     void requestPitMode(bool enable);

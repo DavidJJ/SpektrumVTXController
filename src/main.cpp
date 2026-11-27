@@ -156,7 +156,8 @@ void loop() {
             state.srxlChannel   = pkt.channel;
             state.activeFreqMhz = config.freqTable[pkt.band][pkt.channel];
         } else {
-            Serial.printf("[SRXL2] OOB packet: band=%u ch=%u ignored\n", pkt.band, pkt.channel);
+            Serial.printf("[SRXL2] band=%u ch=%u ignored (out of range or empty table slot)\n",
+                          pkt.band, pkt.channel);
         }
         if (vtxCtl.requestPowerLevel(pkt.power)) state.powerLevel = pkt.power;
         vtxCtl.requestPitMode(pkt.pit);

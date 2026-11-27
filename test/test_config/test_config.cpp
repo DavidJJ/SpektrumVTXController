@@ -173,6 +173,33 @@ void test_fromJson_truncated_power_map_zeroes_missing_entries() {
     TEST_ASSERT_EQUAL_STRING("", restored.vtxPowerMap[7].outputLabel);
 }
 
+void test_fromJson_rejects_unknown_protocol() {
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    JsonDocument doc;
+    doc["protocol"] = "msp";
+    cfg.fromJson(doc);
+    TEST_ASSERT_EQUAL_STRING("smartaudio", cfg.protocol);
+    doc["protocol"] = "tramp";
+    cfg.fromJson(doc);
+    TEST_ASSERT_EQUAL_STRING("tramp", cfg.protocol);
+}
+
+void test_fromJson_freq_table_range() {
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    JsonDocument doc;
+    JsonArray bands = doc["freqTable"].to<JsonArray>();
+    JsonArray f = bands.add<JsonArray>();
+    f.add(0);       // empty slot: allowed
+    f.add(4000);    // out of range: keep old value
+    f.add(5999);    // max: allowed
+    cfg.fromJson(doc);
+    TEST_ASSERT_EQUAL_UINT16(0,    cfg.freqTable[0][0]);
+    TEST_ASSERT_EQUAL_UINT16(5760, cfg.freqTable[0][1]);
+    TEST_ASSERT_EQUAL_UINT16(5999, cfg.freqTable[0][2]);
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_default_config_band_in_range);
@@ -187,5 +214,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_default_power_map_labels);
     RUN_TEST(test_json_roundtrip_power_map);
     RUN_TEST(test_fromJson_truncated_power_map_zeroes_missing_entries);
+    RUN_TEST(test_fromJson_rejects_unknown_protocol);
+    RUN_TEST(test_fromJson_freq_table_range);
     return UNITY_END();
 }
