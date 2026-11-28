@@ -134,7 +134,8 @@ void loop() {
     const bool gotVtx = srxl2.poll(&pkt);
     if (srxl2.telemPending()) {
         srxl2.sendTelemetry(state.srxlBand, state.srxlChannel,
-                            state.pitMode ? 1 : 0, state.powerLevel, 0);
+                            state.pitMode ? 1 : 0, state.powerLevel,
+                            config.powerMw(state.powerLevel));
     }
     // The receiver repeats the same VTX frame continuously. Only a *change*
     // from the transmitter is a new request; acting on every repeat would
