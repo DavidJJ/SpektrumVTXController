@@ -214,6 +214,19 @@ void test_power_mw_from_label() {
     TEST_ASSERT_EQUAL_UINT16(UINT16_MAX, cfg.powerMw(2));
 }
 
+void test_power_mw_units() {
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    const struct { const char* label; uint16_t mw; } cases[] = {
+        {"1W", 1000}, {"1.2W", 1200}, {"0.5W", 500}, {"2.25 w", 2250},
+        {"25 mW", 25}, {"600mw", 600}, {"12.5mW", 13}, {"99W", UINT16_MAX},
+    };
+    for (const auto& tc : cases) {
+        strcpy(cfg.vtxPowerMap[1].outputLabel, tc.label);
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(tc.mw, cfg.powerMw(1), tc.label);
+    }
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_default_config_band_in_range);
@@ -231,5 +244,6 @@ int main(int argc, char **argv) {
     RUN_TEST(test_fromJson_rejects_unknown_protocol);
     RUN_TEST(test_fromJson_freq_table_range);
     RUN_TEST(test_power_mw_from_label);
+    RUN_TEST(test_power_mw_units);
     return UNITY_END();
 }

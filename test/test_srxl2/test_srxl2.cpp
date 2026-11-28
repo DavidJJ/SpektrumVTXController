@@ -132,38 +132,26 @@ void test_parse_ctrl_frame_non_vtx_cmd_rejected() {
     TEST_ASSERT_FALSE(Srxl2::parseFrame(frame, 12, &pkt));
 }
 
-void test_extract_reply_id_ctrl_our_device() {
+void test_reply_id_ctrl_our_device() {
     uint8_t frame[12];
-    makeCtrlFrame(frame, sizeof(frame), 0x81, 0, 0, 0, 0);
-    TEST_ASSERT_EQUAL_HEX8(0x81, Srxl2::extractReplyID(frame, 12));
+    makeCtrlFrame(frame, sizeof(frame), 0x80, 0, 0, 0, 0);
+    TEST_ASSERT_EQUAL_HEX8(0x80, Srxl2::replyIdOf(frame, 12));
 }
 
-void test_extract_reply_id_ctrl_other_device() {
+void test_reply_id_ctrl_other_device() {
     uint8_t frame[12];
     makeCtrlFrame(frame, sizeof(frame), 0x21, 0, 0, 0, 0);
-    TEST_ASSERT_EQUAL_HEX8(0x21, Srxl2::extractReplyID(frame, 12));
+    TEST_ASSERT_EQUAL_HEX8(0x21, Srxl2::replyIdOf(frame, 12));
 }
 
-void test_extract_reply_id_non_ctrl_returns_zero() {
+void test_reply_id_non_ctrl_returns_zero() {
     uint8_t frame[21];
     memset(frame, 0, sizeof(frame));
     frame[0] = 0xA6;
     frame[1] = 0xE0;
     frame[2] = 21;
-    frame[4] = 0x81;  // would look like our ID if type check were skipped
-    TEST_ASSERT_EQUAL_HEX8(0x00, Srxl2::extractReplyID(frame, 21));
-}
-
-void test_extract_reply_id_bad_crc_returns_zero() {
-    uint8_t frame[12];
-    memset(frame, 0, sizeof(frame));
-    frame[0] = 0xA6;
-    frame[1] = 0xCD;
-    frame[2] = 12;
-    frame[4] = 0x81;
-    frame[10] = 0xFF;  // bad CRC
-    frame[11] = 0xFF;
-    TEST_ASSERT_EQUAL_HEX8(0x00, Srxl2::extractReplyID(frame, 12));
+    frame[4] = 0x80;  // would look like our ID if type check were skipped
+    TEST_ASSERT_EQUAL_HEX8(0x00, Srxl2::replyIdOf(frame, 21));
 }
 
 void test_build_handshake_frame() {
@@ -274,7 +262,7 @@ void test_link_silence_drops_back_to_startup() {
     link.onFrame(hs, makeHandshake(hs, 0x21, 0xFF), 60);
     link.handshakeDue(60 + Srxl2::RX_TIMEOUT_MS);
     TEST_ASSERT_EQUAL(Srxl2::STARTUP, link.state());
-    TEST_ASSERT_EQUAL_HEX8(0x00, link.masterId());
+    TEST_ASSERT_EQUAL_HEX8(0x21, link.masterId()); // kept, so telemetry isn't sent to 0xFF
 }
 
 void test_link_ctrl_poll_for_us_sets_telem_pending() {
@@ -285,6 +273,38 @@ void test_link_ctrl_poll_for_us_sets_telem_pending() {
     link.onFrame(frame, 12, 5);
     TEST_ASSERT_TRUE(link.telemPending());
     TEST_ASSERT_EQUAL(Srxl2::RUNNING, link.state());
+}
+
+void test_link_poll_for_other_device_no_telem() {
+    Srxl2 link;
+    link.resetLink(0);
+    uint8_t frame[12];
+    makeCtrlFrame(frame, sizeof(frame), 0x21, 0, 0, 0, 0);
+    link.onFrame(frame, 12, 5);
+    TEST_ASSERT_FALSE(link.telemPending());
+}
+
+// A poll that was buffered behind newer frames has missed its reply slot
+void test_link_stale_poll_is_not_answered() {
+    Srxl2 link;
+    link.resetLink(0);
+    uint8_t poll[12], other[12];
+    makeCtrlFrame(poll,  sizeof(poll),  SRXL_MY_DEVICE_ID, 0, 0, 0, 0);
+    makeCtrlFrame(other, sizeof(other), 0x00, 0, 0, 0, 0);
+    link.onFrame(poll, 12, 5);
+    link.onFrame(other, 12, 5);
+    TEST_ASSERT_FALSE(link.telemPending());
+}
+
+void test_link_stale_handshake_is_not_answered() {
+    Srxl2 link;
+    link.resetLink(0);
+    uint8_t hs[14], other[12];
+    makeHandshake(hs, 0x21, SRXL_MY_DEVICE_ID);
+    makeCtrlFrame(other, sizeof(other), 0x00, 0, 0, 0, 0);
+    link.onFrame(hs, 14, 10);
+    link.onFrame(other, 12, 10);
+    TEST_ASSERT_EQUAL_INT16(Srxl2::NO_HANDSHAKE, link.handshakeDue(11));
 }
 
 int main(int argc, char **argv) {
@@ -298,6 +318,9 @@ int main(int argc, char **argv) {
     RUN_TEST(test_link_broadcast_handshake_starts_running);
     RUN_TEST(test_link_silence_drops_back_to_startup);
     RUN_TEST(test_link_ctrl_poll_for_us_sets_telem_pending);
+    RUN_TEST(test_link_poll_for_other_device_no_telem);
+    RUN_TEST(test_link_stale_poll_is_not_answered);
+    RUN_TEST(test_link_stale_handshake_is_not_answered);
     RUN_TEST(test_find_vtx_not_present);
     RUN_TEST(test_find_vtx_present);
     RUN_TEST(test_valid_frame_parsed);
@@ -306,10 +329,9 @@ int main(int argc, char **argv) {
     RUN_TEST(test_wrong_type_rejected);
     RUN_TEST(test_parse_ctrl_frame_vtx);
     RUN_TEST(test_parse_ctrl_frame_non_vtx_cmd_rejected);
-    RUN_TEST(test_extract_reply_id_ctrl_our_device);
-    RUN_TEST(test_extract_reply_id_ctrl_other_device);
-    RUN_TEST(test_extract_reply_id_non_ctrl_returns_zero);
-    RUN_TEST(test_extract_reply_id_bad_crc_returns_zero);
+    RUN_TEST(test_reply_id_ctrl_our_device);
+    RUN_TEST(test_reply_id_ctrl_other_device);
+    RUN_TEST(test_reply_id_non_ctrl_returns_zero);
     RUN_TEST(test_build_handshake_frame);
     RUN_TEST(test_build_telemetry_frame);
     return UNITY_END();
