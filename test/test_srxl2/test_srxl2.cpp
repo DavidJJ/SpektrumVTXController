@@ -199,9 +199,10 @@ void test_build_telemetry_frame() {
     TEST_ASSERT_EQUAL_UINT8(3,    frame[7]);  // channel
     TEST_ASSERT_EQUAL_UINT8(0,    frame[8]);  // pit
     TEST_ASSERT_EQUAL_UINT8(2,    frame[9]);  // power
-    TEST_ASSERT_EQUAL_HEX8(0x12, frame[10]); // powerDec hi
-    TEST_ASSERT_EQUAL_HEX8(0x34, frame[11]); // powerDec lo
+    TEST_ASSERT_EQUAL_HEX8(0x34, frame[10]); // powerDec lo (little-endian)
+    TEST_ASSERT_EQUAL_HEX8(0x12, frame[11]); // powerDec hi
     TEST_ASSERT_EQUAL_UINT8(0,    frame[12]); // region
+    for (int i = 13; i < 20; i++) TEST_ASSERT_EQUAL_HEX8(0xFF, frame[i]); // unused
     uint16_t expected_crc = Srxl2::crc16(frame, 20);
     uint16_t actual_crc   = ((uint16_t)frame[20] << 8) | frame[21];
     TEST_ASSERT_EQUAL_HEX16(expected_crc, actual_crc);

@@ -210,10 +210,12 @@ size_t Srxl2::buildTelemetryFrame(uint8_t* frame, size_t frameSize, uint8_t dest
     frame[7]  = channel;
     frame[8]  = pit;
     frame[9]  = power;
-    frame[10] = powerDec >> 8;
-    frame[11] = powerDec & 0xFF;
-    frame[12] = 0;                // region
-    // frame[13..19] already zeroed
+    // powerDec is little-endian, as Betaflight's srxlFrameVTX() writes it;
+    // big-endian 25 mW reads back as 6400 and the transmitter shows "---"
+    frame[10] = powerDec & 0xFF;
+    frame[11] = powerDec >> 8;
+    frame[12] = 0;                // region: USA
+    memset(&frame[13], 0xFF, 7);  // unused, filled like Betaflight
     const uint16_t crc = frameCrc(frame, 22);
     frame[20] = crc >> 8;
     frame[21] = crc & 0xFF;
