@@ -34,7 +34,6 @@ VtxState state = {};
 
 static uint32_t last_display_update = 0;
 static constexpr uint32_t DISPLAY_INTERVAL_MS  = 500;
-static constexpr uint32_t SRXL_TIMEOUT_MS      = 3000;
 static constexpr uint32_t BOOT_WIFI_DISPLAY_MS = 10000;
 static constexpr uint32_t BUTTON_DEBOUNCE_MS   = 50;
 
@@ -145,10 +144,9 @@ void loop() {
     const bool srxlChanged = gotVtx &&
         (!haveSrxl || pkt.band != lastSrxl.band || pkt.channel != lastSrxl.channel ||
          pkt.power != lastSrxl.power || pkt.pit != lastSrxl.pit);
-    if (gotVtx) {
-        state.srxlActive   = true;
-        state.srxlLastRxMs = millis();
-    }
+    // The receiver only sends VTX frames for a few seconds after a change, so
+    // "SRXL active" is the link itself (frames within the last 50ms)
+    state.srxlActive = srxl2.linked();
     if (srxlChanged) {
         lastSrxl = pkt;
         haveSrxl = true;
@@ -198,9 +196,6 @@ void loop() {
         displayMode   = MODE_VTX;
         bootWifiEndMs = 0;
     }
-
-    if (state.srxlActive && now - state.srxlLastRxMs > SRXL_TIMEOUT_MS)
-        state.srxlActive = false;
 
     if (now - last_display_update > DISPLAY_INTERVAL_MS) {
         last_display_update = now;

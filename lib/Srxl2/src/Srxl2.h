@@ -48,6 +48,7 @@ public:
     void    onFrame(const uint8_t* frame, size_t len, uint32_t now);
     int16_t handshakeDue(uint32_t now);
     State   state() const    { return _state; }
+    bool    linked() const   { return _state == RUNNING; }
     uint8_t masterId() const { return _masterId; }
 
     static uint16_t crc16(const uint8_t* data, size_t len);

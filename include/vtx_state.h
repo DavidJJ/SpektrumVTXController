@@ -9,7 +9,6 @@ struct VtxState {
     uint16_t activeFreqMhz;
     bool     vtxLinked;
     bool     srxlActive;
-    uint32_t srxlLastRxMs;
     bool     vtxSettingsValid;
     char     vtxProtocol[16];    // protocol running since boot ("smartaudio", "tramp", ...)
     uint8_t  vtxProtocolVersion;

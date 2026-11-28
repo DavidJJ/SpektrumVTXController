@@ -316,10 +316,8 @@ void Srxl2::begin() {
 }
 
 bool Srxl2::poll(VtxPacket* out) {
-    const int16_t hs = handshakeDue(millis());
-    if (hs != NO_HANDSHAKE) sendHandshake(static_cast<uint8_t>(hs));
-
-    while (srxlSerial.available()) {
+    bool gotVtx = false;
+    while (!gotVtx && srxlSerial.available()) {
         const uint8_t b = srxlSerial.read();
         DBG(dbg.bytesRx++);
         if (_bufLen == 0 && b != SRXL2_SYNC) {
@@ -336,16 +334,16 @@ bool Srxl2::poll(VtxPacket* out) {
             DBG(dbg.lenErrors++);
             _bufLen = 0; // invalid length: resync
         } else if (_bufLen >= 3 && _bufLen == _buf[2]) {
-            const bool ok = processBuffer(out);
+            gotVtx = processBuffer(out);
             _bufLen = 0;
-            if (ok) {
-                DBG(dbgReport(_state, _masterId));
-                return true;
-            }
         }
     }
+    // Timeouts are checked only after buffered frames are consumed, so a loop
+    // that was busy elsewhere (e.g. waiting on the VTX) doesn't drop the link
+    const int16_t hs = handshakeDue(millis());
+    if (hs != NO_HANDSHAKE) sendHandshake(static_cast<uint8_t>(hs));
     DBG(dbgReport(_state, _masterId));
-    return false;
+    return gotVtx;
 }
 
 bool Srxl2::processBuffer(VtxPacket* out) {
