@@ -225,7 +225,9 @@ bool SmartAudio::transact(const uint8_t* frame, size_t frame_len, SaSettings& ou
     size_t   bytes_received = 0;
     const uint32_t deadline = millis() + SA_RESPONSE_TIMEOUT_MS;
     while (bytes_received < sizeof(rx_buf) && millis() < deadline) {
-        if (!saSerial.available()) continue;
+        // Yield rather than spin: at 4800 baud a byte takes ~2 ms, and the UART
+        // driver buffers anything that arrives during the 1 ms sleep
+        if (!saSerial.available()) { delay(1); continue; }
         rx_buf[bytes_received++] = saSerial.read();
         if (findReply(rx_buf, bytes_received, frame[2], out)) {
             logHexPacket("[SA] reply", rx_buf, bytes_received);
