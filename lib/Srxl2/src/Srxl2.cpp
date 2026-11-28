@@ -6,6 +6,84 @@
 #include "pins.h"
 // UART0 is free on ESP32-C3: Serial uses the USB CDC peripheral (not UART0)
 static HardwareSerial srxlSerial(0);
+
+#ifdef SRXL2_DEBUG
+// Bench diagnostics for a new receiver: once a second, a summary of what came
+// in on the wire, plus hex dumps of sample frames. The receiver sends ~90
+// frames/s, so each frame type is dumped at most once a second. Handshake and
+// control frames are rare and matter for VTX control, so those are always dumped.
+static constexpr uint32_t DBG_INTERVAL_MS = 1000;
+static constexpr size_t   DBG_SAMPLE_LEN  = 16;
+
+struct DbgCounters {               // reset after every report
+    unsigned bytesRx, unsynced, lenErrors, overflows;
+    unsigned framesOk, crcFails, vtxFrames, telemTx;
+    uint8_t  sample[DBG_SAMPLE_LEN];   // last bytes dropped while hunting for sync
+    uint8_t  sampleLen;
+};
+static DbgCounters dbg;
+static uint32_t    dbgLastReportMs, dbgLastCrcDumpMs;
+static uint32_t    dbgLastDumpMs[256]; // per frame type
+
+static void dbgHex(const char* tag, const uint8_t* data, size_t len) {
+    char hex[SRXL2_MAX_FRAME * 3 + 1];
+    size_t n = 0;
+    for (size_t i = 0; i < len && n + 4 <= sizeof(hex); i++)
+        n += snprintf(&hex[n], sizeof(hex) - n, "%02X ", data[i]);
+    hex[n] = '\0';
+    log_i("[SRXL2 dbg] %s len=%u: %s", tag, static_cast<unsigned>(len), hex);
+}
+
+static void dbgDropUnsynced(uint8_t b) {
+    dbg.unsynced++;
+    if (dbg.sampleLen == DBG_SAMPLE_LEN) {
+        memmove(dbg.sample, dbg.sample + 1, DBG_SAMPLE_LEN - 1);
+        dbg.sampleLen--;
+    }
+    dbg.sample[dbg.sampleLen++] = b;
+}
+
+static void dbgFrame(const uint8_t* frame, size_t len, bool isVtx) {
+    const uint16_t expected = Srxl2::crc16(&frame[1], len - 3);
+    const uint16_t actual   = (static_cast<uint16_t>(frame[len - 2]) << 8) | frame[len - 1];
+    const uint32_t now      = millis();
+    if (expected != actual) {
+        dbg.crcFails++;
+        if (now - dbgLastCrcDumpMs >= DBG_INTERVAL_MS) {
+            dbgLastCrcDumpMs = now;
+            log_i("[SRXL2 dbg] bad CRC: got %04X, expected %04X", actual, expected);
+            dbgHex("bad frame", frame, len);
+        }
+        return;
+    }
+    dbg.framesOk++;
+    if (isVtx) dbg.vtxFrames++;
+    const uint8_t type = frame[1];
+    const bool always  = (type == SRXL_HANDSHAKE_ID || type == SRXL2_TYPE_CTRL);
+    if (always || now - dbgLastDumpMs[type] >= DBG_INTERVAL_MS) {
+        dbgLastDumpMs[type] = now;
+        char tag[32];
+        snprintf(tag, sizeof(tag), "rx type=%02X%s", type, isVtx ? " (VTX)" : "");
+        dbgHex(tag, frame, len);
+    }
+}
+
+static void dbgReport() {
+    const uint32_t now = millis();
+    if (now - dbgLastReportMs < DBG_INTERVAL_MS) return;
+    dbgLastReportMs = now;
+    log_i("[SRXL2 dbg] 1s: bytes=%u frames=%u vtx=%u badCRC=%u unsynced=%u lenErr=%u overflow=%u telemTx=%u",
+          dbg.bytesRx, dbg.framesOk, dbg.vtxFrames, dbg.crcFails,
+          dbg.unsynced, dbg.lenErrors, dbg.overflows, dbg.telemTx);
+    // Bytes that never line up with 0xA6 usually mean the port is not SRXL2
+    // (wrong baud, inverted signal, or a different protocol).
+    if (dbg.unsynced && dbg.sampleLen) dbgHex("unsynced sample", dbg.sample, dbg.sampleLen);
+    dbg = {};
+}
+#define DBG(...) do { __VA_ARGS__; } while (0)
+#else
+#define DBG(...) do {} while (0)
+#endif
 #endif
 
 uint16_t Srxl2::crc16(const uint8_t* data, size_t len) {
@@ -116,6 +194,7 @@ size_t Srxl2::buildTelemetryFrame(uint8_t* frame, size_t frameSize,
 
 #ifndef UNIT_TEST
 void Srxl2::sendFrame(const uint8_t* frame, size_t len) {
+    DBG(if (frame[1] == SRXL_TELEM_ID) dbg.telemTx++; else dbgHex("tx", frame, len));
     srxlSerial.write(frame, len);
     srxlSerial.flush();
     // Discard loopback echo — TX and RX share the same pin in half-duplex mode
@@ -145,27 +224,39 @@ void Srxl2::begin() {
 bool Srxl2::poll(VtxPacket* out) {
     while (srxlSerial.available()) {
         const uint8_t b = srxlSerial.read();
-        if (_bufLen == 0 && b != SRXL2_SYNC) continue;
+        DBG(dbg.bytesRx++);
+        if (_bufLen == 0 && b != SRXL2_SYNC) {
+            DBG(dbgDropUnsynced(b));
+            continue;
+        }
         if (_bufLen < SRXL2_MAX_FRAME) {
             _buf[_bufLen++] = b;
         } else {
+            DBG(dbg.overflows++);
             _bufLen = 0; // overflow: discard and resync
         }
         if (_bufLen == 3 && _buf[2] < 5) {
+            DBG(dbg.lenErrors++);
             _bufLen = 0; // invalid length: resync
         } else if (_bufLen >= 3 && _bufLen == _buf[2]) {
             const bool ok = processBuffer(out);
             _bufLen = 0;
-            if (ok) return true;
+            if (ok) {
+                DBG(dbgReport());
+                return true;
+            }
         }
     }
+    DBG(dbgReport());
     return false;
 }
 
 bool Srxl2::processBuffer(VtxPacket* out) {
     if (Srxl2::extractReplyID(_buf, _bufLen) == SRXL_MY_DEVICE_ID)
         _telemPending = true;
-    return Srxl2::parseFrame(_buf, _bufLen, out);
+    const bool isVtx = Srxl2::parseFrame(_buf, _bufLen, out);
+    DBG(dbgFrame(_buf, _bufLen, isVtx));
+    return isVtx;
 }
 
 void Srxl2::sendTelemetry(uint8_t band, uint8_t channel, uint8_t pit,
