@@ -129,6 +129,16 @@ bool VtxConfig::fromJson(const JsonDocument& doc) {
     return true;
 }
 
+uint16_t VtxConfig::powerMw(uint8_t level) const {
+    if (level >= VTX_POWER_LEVELS) return 0;
+    uint32_t mw = 0;
+    for (const char* c = vtxPowerMap[level].outputLabel; *c >= '0' && *c <= '9'; c++) {
+        mw = mw * 10 + static_cast<uint32_t>(*c - '0');
+        if (mw > UINT16_MAX) return UINT16_MAX;
+    }
+    return static_cast<uint16_t>(mw);
+}
+
 bool VtxConfig::isKnownProtocol(const char* name) {
     static const char* const KNOWN[] = {"smartaudio", "tramp", "openvtx", "hdzero"};
     for (const char* known : KNOWN) {

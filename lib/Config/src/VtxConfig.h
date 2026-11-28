@@ -35,5 +35,9 @@ struct VtxConfig {
     bool toJson(JsonDocument& doc) const;
     bool fromJson(const JsonDocument& doc);
 
+    // mW for a power level, read from the leading digits of its label
+    // ("25", "100mW"); 0 for "Off", a blank label, or an out-of-range level
+    uint16_t powerMw(uint8_t level) const;
+
     static bool isKnownProtocol(const char* name);
 };

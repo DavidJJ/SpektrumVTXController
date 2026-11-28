@@ -200,6 +200,20 @@ void test_fromJson_freq_table_range() {
     TEST_ASSERT_EQUAL_UINT16(5999, cfg.freqTable[0][2]);
 }
 
+void test_power_mw_from_label() {
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    TEST_ASSERT_EQUAL_UINT16(0,   cfg.powerMw(0));   // "Off"
+    TEST_ASSERT_EQUAL_UINT16(25,  cfg.powerMw(1));
+    TEST_ASSERT_EQUAL_UINT16(200, cfg.powerMw(5));
+    TEST_ASSERT_EQUAL_UINT16(0,   cfg.powerMw(7));   // blank label
+    TEST_ASSERT_EQUAL_UINT16(0,   cfg.powerMw(VTX_POWER_LEVELS));
+    strcpy(cfg.vtxPowerMap[2].outputLabel, "350mW");
+    TEST_ASSERT_EQUAL_UINT16(350, cfg.powerMw(2));
+    strcpy(cfg.vtxPowerMap[2].outputLabel, "99999999");
+    TEST_ASSERT_EQUAL_UINT16(UINT16_MAX, cfg.powerMw(2));
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_default_config_band_in_range);
@@ -216,5 +230,6 @@ int main(int argc, char **argv) {
     RUN_TEST(test_fromJson_truncated_power_map_zeroes_missing_entries);
     RUN_TEST(test_fromJson_rejects_unknown_protocol);
     RUN_TEST(test_fromJson_freq_table_range);
+    RUN_TEST(test_power_mw_from_label);
     return UNITY_END();
 }
