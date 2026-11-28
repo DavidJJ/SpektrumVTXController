@@ -21,12 +21,15 @@ static constexpr size_t   DBG_SAMPLE_LEN  = 16;
 struct DbgCounters {               // reset after every report
     unsigned bytesRx, unsynced, lenErrors, overflows;
     unsigned framesOk, crcFails, vtxFrames, telemTx, handshakeTx;
+    unsigned pollsForUs;           // CRC-valid control frames with replyID == us
+    uint32_t replyLatencyMaxUs;    // worst poll parsed -> telemetry written
     uint8_t  sample[DBG_SAMPLE_LEN];   // last bytes dropped while hunting for sync
     uint8_t  sampleLen;
 };
 static DbgCounters dbg;
 static uint32_t    dbgLastReportMs, dbgLastCrcDumpMs, dbgLastTxDumpMs;
 static uint32_t    dbgLastDumpMs[256]; // per frame type
+static uint32_t    dbgPollUs;          // when the last poll for us was parsed
 
 static void dbgHex(const char* tag, const uint8_t* data, size_t len) {
     char hex[SRXL2_MAX_FRAME * 3 + 1];
@@ -78,6 +81,8 @@ static void dbgFrame(const uint8_t* frame, size_t len, bool crcOk, bool isVtx) {
 static void dbgTx(const uint8_t* frame, size_t len) {
     if (frame[1] == SRXL_TELEM_ID) {
         dbg.telemTx++;
+        const uint32_t latency = micros() - dbgPollUs;
+        if (latency > dbg.replyLatencyMaxUs) dbg.replyLatencyMaxUs = latency;
         return;
     }
     dbg.handshakeTx++;
@@ -93,9 +98,10 @@ static void dbgReport(Srxl2::State state, uint8_t masterId) {
     const uint32_t now = millis();
     if (now - dbgLastReportMs < DBG_INTERVAL_MS) return;
     dbgLastReportMs = now;
-    log_i("[SRXL2 dbg] 1s: state=%s master=%02X bytes=%u frames=%u vtx=%u badCRC=%u unsynced=%u lenErr=%u overflow=%u hsTx=%u telemTx=%u",
+    log_i("[SRXL2 dbg] 1s: state=%s master=%02X bytes=%u frames=%u vtx=%u badCRC=%u unsynced=%u lenErr=%u overflow=%u hsTx=%u telemTx=%u polls=%u replyMaxUs=%u",
           STATE_NAMES[state & 3], masterId, dbg.bytesRx, dbg.framesOk, dbg.vtxFrames, dbg.crcFails,
-          dbg.unsynced, dbg.lenErrors, dbg.overflows, dbg.handshakeTx, dbg.telemTx);
+          dbg.unsynced, dbg.lenErrors, dbg.overflows, dbg.handshakeTx, dbg.telemTx,
+          dbg.pollsForUs, static_cast<unsigned>(dbg.replyLatencyMaxUs));
     // Bytes that never line up with 0xA6 usually mean the port is not SRXL2
     // (wrong baud, inverted signal, or a different protocol).
     if (dbg.unsynced && dbg.sampleLen) dbgHex("unsynced sample", dbg.sample, dbg.sampleLen);
@@ -355,6 +361,10 @@ bool Srxl2::processBuffer(VtxPacket* out) {
     if (crcOk) {
         onFrame(_buf, _bufLen, millis());
         isVtx = parseVtx(_buf, _bufLen, out);
+        DBG(if (replyIdOf(_buf, _bufLen) == SRXL_MY_DEVICE_ID) {
+            dbg.pollsForUs++;
+            dbgPollUs = micros();
+        });
     }
     DBG(dbgFrame(_buf, _bufLen, crcOk, isVtx));
     return isVtx;
