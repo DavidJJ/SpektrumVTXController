@@ -135,4 +135,19 @@ Power levels follow the Spektrum power index:
 
 ## License
 
-AGPL-3.0 — see [LICENSE](LICENSE).
+Copyright © 2026 David Just.
+
+This project is licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0). The full text is in [LICENSE](LICENSE).
+
+In short, you may use, copy, modify and share this project, including built firmware, as long as you:
+
+- **give credit:** name the original author and link to this repository
+- **don't use it commercially:** no selling it, or products and services built on it, without permission
+- **share alike:** release modified versions under the same license
+
+For commercial use, contact the author.
+
+This license covers this project's own code and documentation only. Third-party material keeps its own license:
+
+- the datasheets and specifications in `Documentation/RawDocs/` (Spektrum, TBS, Espressif and others)
+- the libraries PlatformIO downloads at build time: U8g2 (BSD-2-Clause), ArduinoJson (MIT), ESPAsyncWebServer and AsyncTCP (LGPL-3.0), the Arduino-ESP32 core (LGPL-2.1-or-later), and ESP-IDF (Apache-2.0)
