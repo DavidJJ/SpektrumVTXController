@@ -46,9 +46,9 @@ static void dbgDropUnsynced(uint8_t b) {
     dbg.sample[dbg.sampleLen++] = b;
 }
 
-static void dbgFrame(const uint8_t* frame, size_t len, bool isVtx) {
+static void dbgFrame(const uint8_t* frame, size_t len, bool crcOk, bool isVtx) {
     const uint32_t now = millis();
-    if (!Srxl2::crcValid(frame, len)) {
+    if (!crcOk) {
         dbg.crcFails++;
         if (now - dbgLastCrcDumpMs >= DBG_INTERVAL_MS) {
             dbgLastCrcDumpMs = now;
@@ -145,11 +145,11 @@ bool Srxl2::findVtxInPayload(const uint8_t* payload, size_t len, VtxPacket* out)
 }
 
 bool Srxl2::parseFrame(const uint8_t* frame, size_t len, VtxPacket* out) {
-    if (len < 5) return false;
-    if (len > 255) return false;
-    if (frame[0] != SRXL2_SYNC) return false;
-    if (!crcValid(frame, len)) return false;
+    if (frame[0] != SRXL2_SYNC || !crcValid(frame, len)) return false;
+    return parseVtx(frame, len, out);
+}
 
+bool Srxl2::parseVtx(const uint8_t* frame, size_t len, VtxPacket* out) {
     if (frame[1] == SRXL2_TYPE_CHANNEL) {
         return findVtxInPayload(&frame[3], len - 5, out);
     }
@@ -165,11 +165,8 @@ bool Srxl2::parseFrame(const uint8_t* frame, size_t len, VtxPacket* out) {
     return false;
 }
 
-uint8_t Srxl2::extractReplyID(const uint8_t* frame, size_t len) {
-    if (len < 5) return 0;
-    if (frame[0] != SRXL2_SYNC) return 0;
-    if (frame[1] != SRXL2_TYPE_CTRL) return 0;
-    if (!crcValid(frame, len)) return 0;
+uint8_t Srxl2::replyIdOf(const uint8_t* frame, size_t len) {
+    if (len < 5 || frame[1] != SRXL2_TYPE_CTRL) return 0;
     return frame[4];
 }
 
@@ -222,9 +219,10 @@ size_t Srxl2::buildTelemetryFrame(uint8_t* frame, size_t frameSize, uint8_t dest
     return 22;
 }
 
+// The master's ID survives a reset, as the reference keeps pMasterRcvr:
+// telemetry to 0xFF would make the master re-handshake the whole bus
 void Srxl2::resetLink(uint32_t now) {
     _state        = STARTUP;
-    _masterId     = 0;
     _replyTo      = NO_HANDSHAKE;
     _telemPending = false;
     _lastRxMs     = now;
@@ -233,6 +231,10 @@ void Srxl2::resetLink(uint32_t now) {
 
 void Srxl2::onFrame(const uint8_t* frame, size_t len, uint32_t now) {
     _lastRxMs = now;
+    // Only the newest frame can still be answered. Older ones were buffered
+    // while the loop was busy, and replying now would collide with the master
+    _telemPending = false;
+    _replyTo      = NO_HANDSHAKE;
     if (frame[1] == SRXL_HANDSHAKE_ID && len >= 14) {
         const uint8_t src  = frame[3];
         const uint8_t dest = frame[4];
@@ -250,8 +252,7 @@ void Srxl2::onFrame(const uint8_t* frame, size_t len, uint32_t now) {
         return;
     }
     if (_state != RUNNING) _state = RUNNING;
-    if (frame[1] == SRXL2_TYPE_CTRL && len >= 5 && frame[4] == SRXL_MY_DEVICE_ID)
-        _telemPending = true;
+    _telemPending = (replyIdOf(frame, len) == SRXL_MY_DEVICE_ID);
 }
 
 int16_t Srxl2::handshakeDue(uint32_t now) {
@@ -316,8 +317,10 @@ void Srxl2::begin() {
 }
 
 bool Srxl2::poll(VtxPacket* out) {
+    // Drain everything buffered before anything is sent: sendFrame() discards
+    // the next len bytes as our echo, so leftover receiver bytes would be lost
     bool gotVtx = false;
-    while (!gotVtx && srxlSerial.available()) {
+    while (srxlSerial.available()) {
         const uint8_t b = srxlSerial.read();
         DBG(dbg.bytesRx++);
         if (_bufLen == 0 && b != SRXL2_SYNC) {
@@ -334,7 +337,7 @@ bool Srxl2::poll(VtxPacket* out) {
             DBG(dbg.lenErrors++);
             _bufLen = 0; // invalid length: resync
         } else if (_bufLen >= 3 && _bufLen == _buf[2]) {
-            gotVtx = processBuffer(out);
+            if (processBuffer(out)) gotVtx = true; // a later command overwrites *out
             _bufLen = 0;
         }
     }
@@ -347,9 +350,13 @@ bool Srxl2::poll(VtxPacket* out) {
 }
 
 bool Srxl2::processBuffer(VtxPacket* out) {
-    if (crcValid(_buf, _bufLen)) onFrame(_buf, _bufLen, millis());
-    const bool isVtx = parseFrame(_buf, _bufLen, out);
-    DBG(dbgFrame(_buf, _bufLen, isVtx));
+    const bool crcOk = crcValid(_buf, _bufLen);
+    bool isVtx = false;
+    if (crcOk) {
+        onFrame(_buf, _bufLen, millis());
+        isVtx = parseVtx(_buf, _bufLen, out);
+    }
+    DBG(dbgFrame(_buf, _bufLen, crcOk, isVtx));
     return isVtx;
 }
 

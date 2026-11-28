@@ -56,7 +56,9 @@ public:
     static bool     crcValid(const uint8_t* frame, size_t len);
     static bool     findVtxInPayload(const uint8_t* payload, size_t len, VtxPacket* out);
     static bool     parseFrame(const uint8_t* frame, size_t len, VtxPacket* out);
-    static uint8_t  extractReplyID(const uint8_t* frame, size_t len);
+    // parseVtx() and replyIdOf() take frames whose length and CRC are already checked
+    static bool     parseVtx(const uint8_t* frame, size_t len, VtxPacket* out);
+    static uint8_t  replyIdOf(const uint8_t* frame, size_t len); // 0 if not a control frame
     static size_t   buildHandshakeFrame(uint8_t* frame, size_t frameSize, uint32_t uid,
                                         uint8_t destId);
     static size_t   buildTelemetryFrame(uint8_t* frame, size_t frameSize, uint8_t destId,
@@ -69,7 +71,7 @@ private:
     bool     _telemPending = false;
 
     State    _state        = STARTUP;
-    uint8_t  _masterId     = 0;      // set by the master's broadcast handshake
+    uint8_t  _masterId     = 0;      // set by the master's broadcast handshake, kept across resets
     int16_t  _replyTo      = NO_HANDSHAKE;
     uint32_t _lastRxMs     = 0;      // last valid frame, or state entry
     uint32_t _lastTxMs     = 0;      // last unprompted handshake
