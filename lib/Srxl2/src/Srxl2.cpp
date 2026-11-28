@@ -61,7 +61,10 @@ static void dbgFrame(const uint8_t* frame, size_t len, bool isVtx) {
     dbg.framesOk++;
     if (isVtx) dbg.vtxFrames++;
     const uint8_t type = frame[1];
-    const bool always  = (type == SRXL_HANDSHAKE_ID || type == SRXL2_TYPE_CTRL);
+    // Channel data (control cmd 0x00) is the ~90/s stream, so only the rarer
+    // control commands (VTX, forward programming) are always dumped
+    const bool always  = type == SRXL_HANDSHAKE_ID ||
+                         (type == SRXL2_TYPE_CTRL && frame[3] != SRXL_CTRL_CMD_CHANNEL);
     if (always || now - dbgLastDumpMs[type] >= DBG_INTERVAL_MS) {
         dbgLastDumpMs[type] = now;
         char tag[32];

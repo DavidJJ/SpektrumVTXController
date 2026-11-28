@@ -20,6 +20,7 @@ struct VtxPacket {
 #define SRXL_MY_DEVICE_ID   0x80
 #define SRXL_UNPROMPTED_DEST 0x00 // handshake dest when no master is known yet
 #define SRXL_BROADCAST_ID   0xFF
+#define SRXL_CTRL_CMD_CHANNEL 0x00
 #define SRXL_CTRL_CMD_VTX   0x02
 #define TELE_DEVICE_VTX     0x0D
 #define SRXL2_MAX_FRAME     80
