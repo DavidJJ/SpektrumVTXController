@@ -1,5 +1,8 @@
 #include <Arduino.h>
+#include <stdio.h>
 #include <string.h>
+#include <sys/reent.h>
+#include "esp_log.h"
 #include "pins.h"
 #include "vtx_state.h"
 #include "Display.h"
@@ -43,6 +46,30 @@ static uint32_t    bootWifiEndMs = 0;
 static bool        lastBtnState  = true;
 static uint32_t    lastBtnChange = 0;
 
+// printf and ESP-IDF's own component logs default to the UART0 console, and
+// UART0 is the SRXL2 wire once Srxl2 claims it. Send both to USB, like Serial
+// and log_x. The global default covers tasks created after this (Wi-Fi);
+// esp_log_set_vprintf covers IDF logs from tasks that already exist.
+static int usbWrite(void*, const char* buf, int len) {
+    return static_cast<int>(Serial.write(reinterpret_cast<const uint8_t*>(buf), len));
+}
+
+static int usbVprintf(const char* fmt, va_list args) {
+    char buf[256];
+    const int n = vsnprintf(buf, sizeof(buf), fmt, args);
+    if (n > 0) usbWrite(nullptr, buf, n < static_cast<int>(sizeof(buf)) ? n : sizeof(buf) - 1);
+    return n;
+}
+
+static void routeConsoleToUsb() {
+    FILE* usb = funopen(nullptr, nullptr, usbWrite, nullptr, nullptr);
+    if (!usb) return;
+    setvbuf(usb, nullptr, _IOLBF, 128);
+    _GLOBAL_REENT->_stdout = usb;
+    stdout = usb;
+    esp_log_set_vprintf(usbVprintf);
+}
+
 // Copies what the VTX last reported into the shared state shown on the OLED/web UI.
 static void updateVtxState(uint32_t now) {
     state.vtxLinked = vtxCtl.linked(now);
@@ -77,6 +104,7 @@ static void updateVtxState(uint32_t now) {
 void setup() {
     Serial.begin(115200);
     Serial.setDebugOutput(true); // log_x to USB only, never UART0 (the SRXL2 wire)
+    routeConsoleToUsb();
     delay(2000); // let USB-CDC re-enumerate before printing
     pinMode(PIN_LED,    OUTPUT);
     pinMode(PIN_BUTTON, INPUT);
