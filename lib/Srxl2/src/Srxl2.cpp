@@ -8,6 +8,14 @@
 #include "pins.h"
 // UART0 is free on ESP32-C3: Serial uses the USB CDC peripheral (not UART0)
 static HardwareSerial srxlSerial(0);
+static QueueHandle_t  sVtxQueue;  // one slot: the newest VTX command overwrites an unread one
+static TaskHandle_t   sTask;
+// Guards what loop() and the task share (telemetry snapshot, debug counters).
+// Single core: the task outranks loop(), so loop() can never interrupt it
+// halfway through an update; only loop()'s side strictly needs the lock.
+static portMUX_TYPE   sMux = portMUX_INITIALIZER_UNLOCKED;
+#define SRXL2_LOCK()   portENTER_CRITICAL(&sMux)
+#define SRXL2_UNLOCK() portEXIT_CRITICAL(&sMux)
 
 #ifdef SRXL2_DEBUG
 // Bench diagnostics for a new receiver: once a second, a summary of what came
@@ -15,29 +23,49 @@ static HardwareSerial srxlSerial(0);
 // frames/s, so each frame type is dumped at most once a second. Received
 // handshake and control frames are rare and matter for VTX control, so those
 // are always dumped.
+// The task only counts and queues dumps; printDebug() prints them from loop(),
+// so the task never waits on USB.
 static constexpr uint32_t DBG_INTERVAL_MS = 1000;
 static constexpr size_t   DBG_SAMPLE_LEN  = 16;
+static constexpr size_t   DBG_DUMP_SLOTS  = 8;   // dumps beyond this are dropped
 
 struct DbgCounters {               // reset after every report
     unsigned bytesRx, unsynced, lenErrors, overflows;
     unsigned framesOk, crcFails, vtxFrames, telemTx, handshakeTx;
     unsigned pollsForUs;           // CRC-valid control frames with replyID == us
+    unsigned pollsSkipped;         // polls not answered because newer bytes were already buffered
     uint32_t replyLatencyMaxUs;    // worst poll parsed -> telemetry written
     uint8_t  sample[DBG_SAMPLE_LEN];   // last bytes dropped while hunting for sync
     uint8_t  sampleLen;
 };
-static DbgCounters dbg;
-static uint32_t    dbgLastReportMs, dbgLastCrcDumpMs, dbgLastTxDumpMs;
-static uint32_t    dbgLastDumpMs[256]; // per frame type
-static uint32_t    dbgPollUs;          // when the last poll for us was parsed
+struct DbgDump {
+    char    tag[40];
+    uint8_t len;
+    uint8_t data[SRXL2_MAX_FRAME];
+};
+static DbgCounters   dbg;
+static QueueHandle_t dbgDumps;
+static uint32_t      dbgLastReportMs, dbgLastCrcDumpMs, dbgLastTxDumpMs;
+static uint32_t      dbgLastDumpMs[256]; // per frame type
+static uint32_t      dbgFrameUs;         // when the last frame was parsed
 
-static void dbgHex(const char* tag, const uint8_t* data, size_t len) {
+static void dbgPrintHex(const char* tag, const uint8_t* data, size_t len) {
     char hex[SRXL2_MAX_FRAME * 3 + 1];
     size_t n = 0;
     for (size_t i = 0; i < len && n + 4 <= sizeof(hex); i++)
         n += snprintf(&hex[n], sizeof(hex) - n, "%02X ", data[i]);
     hex[n] = '\0';
     log_i("[SRXL2 dbg] %s len=%u: %s", tag, static_cast<unsigned>(len), hex);
+}
+
+// Task side: queue a dump for loop() to print, never blocking
+static void dbgHex(const char* tag, const uint8_t* data, size_t len) {
+    DbgDump d;
+    strncpy(d.tag, tag, sizeof(d.tag) - 1);
+    d.tag[sizeof(d.tag) - 1] = '\0';
+    d.len = len < sizeof(d.data) ? len : sizeof(d.data);
+    memcpy(d.data, data, d.len);
+    xQueueSend(dbgDumps, &d, 0);
 }
 
 static void dbgDropUnsynced(uint8_t b) {
@@ -51,18 +79,21 @@ static void dbgDropUnsynced(uint8_t b) {
 
 static void dbgFrame(const uint8_t* frame, size_t len, bool crcOk, bool isVtx) {
     const uint32_t now = millis();
+    dbgFrameUs = micros();
     if (!crcOk) {
         dbg.crcFails++;
         if (now - dbgLastCrcDumpMs >= DBG_INTERVAL_MS) {
             dbgLastCrcDumpMs = now;
             const uint16_t actual = (static_cast<uint16_t>(frame[len - 2]) << 8) | frame[len - 1];
-            log_i("[SRXL2 dbg] bad CRC: got %04X, expected %04X", actual, Srxl2::frameCrc(frame, len));
-            dbgHex("bad frame", frame, len);
+            char tag[40];
+            snprintf(tag, sizeof(tag), "bad CRC %04X, expected %04X", actual, Srxl2::frameCrc(frame, len));
+            dbgHex(tag, frame, len);
         }
         return;
     }
     dbg.framesOk++;
     if (isVtx) dbg.vtxFrames++;
+    if (Srxl2::replyIdOf(frame, len) == SRXL_MY_DEVICE_ID) dbg.pollsForUs++;
     const uint8_t type = frame[1];
     // Channel data (control cmd 0x00) is the ~90/s stream, so only the rarer
     // control commands (VTX, forward programming) are always dumped
@@ -81,7 +112,7 @@ static void dbgFrame(const uint8_t* frame, size_t len, bool crcOk, bool isVtx) {
 static void dbgTx(const uint8_t* frame, size_t len) {
     if (frame[1] == SRXL_TELEM_ID) {
         dbg.telemTx++;
-        const uint32_t latency = micros() - dbgPollUs;
+        const uint32_t latency = micros() - dbgFrameUs;
         if (latency > dbg.replyLatencyMaxUs) dbg.replyLatencyMaxUs = latency;
         return;
     }
@@ -92,25 +123,13 @@ static void dbgTx(const uint8_t* frame, size_t len) {
         dbgHex("tx", frame, len);
     }
 }
-
-static void dbgReport(Srxl2::State state, uint8_t masterId) {
-    static const char* const STATE_NAMES[] = {"startup", "announce", "listen", "running"};
-    const uint32_t now = millis();
-    if (now - dbgLastReportMs < DBG_INTERVAL_MS) return;
-    dbgLastReportMs = now;
-    log_i("[SRXL2 dbg] 1s: state=%s master=%02X bytes=%u frames=%u vtx=%u badCRC=%u unsynced=%u lenErr=%u overflow=%u hsTx=%u telemTx=%u polls=%u replyMaxUs=%u",
-          STATE_NAMES[state & 3], masterId, dbg.bytesRx, dbg.framesOk, dbg.vtxFrames, dbg.crcFails,
-          dbg.unsynced, dbg.lenErrors, dbg.overflows, dbg.handshakeTx, dbg.telemTx,
-          dbg.pollsForUs, static_cast<unsigned>(dbg.replyLatencyMaxUs));
-    // Bytes that never line up with 0xA6 usually mean the port is not SRXL2
-    // (wrong baud, inverted signal, or a different protocol).
-    if (dbg.unsynced && dbg.sampleLen) dbgHex("unsynced sample", dbg.sample, dbg.sampleLen);
-    dbg = {};
-}
 #define DBG(...) do { __VA_ARGS__; } while (0)
 #else
 #define DBG(...) do {} while (0)
 #endif
+#else
+#define SRXL2_LOCK()   do {} while (0)
+#define SRXL2_UNLOCK() do {} while (0)
 #endif
 
 // CRC-16/XMODEM (poly 0x1021, seed 0), as in Spektrum's reference srxlCrc16()
@@ -225,22 +244,36 @@ size_t Srxl2::buildTelemetryFrame(uint8_t* frame, size_t frameSize, uint8_t dest
     return 22;
 }
 
+size_t Srxl2::buildTelemetryReply(uint8_t* frame, size_t frameSize, uint8_t masterId,
+                                  const VtxTelemetry& t) {
+    const uint8_t dest = masterId ? masterId : SRXL_BROADCAST_ID;
+    return buildTelemetryFrame(frame, frameSize, dest, t.band, t.channel, t.pit, t.power, t.powerMw);
+}
+
+void Srxl2::setTelemetry(const VtxTelemetry& t) {
+    SRXL2_LOCK();
+    _telem = t;
+    SRXL2_UNLOCK();
+}
+
+VtxTelemetry Srxl2::telemetry() const {
+    SRXL2_LOCK();
+    const VtxTelemetry t = _telem;
+    SRXL2_UNLOCK();
+    return t;
+}
+
 // The master's ID survives a reset, as the reference keeps pMasterRcvr:
 // telemetry to 0xFF would make the master re-handshake the whole bus
 void Srxl2::resetLink(uint32_t now) {
-    _state        = STARTUP;
-    _replyTo      = NO_HANDSHAKE;
-    _telemPending = false;
-    _lastRxMs     = now;
-    _lastTxMs     = now - ANNOUNCE_MS; // first announcement goes out without waiting
+    _state    = STARTUP;
+    _lastRxMs = now;
+    _lastTxMs = now - ANNOUNCE_MS; // first announcement goes out without waiting
 }
 
-void Srxl2::onFrame(const uint8_t* frame, size_t len, uint32_t now) {
+Srxl2::Action Srxl2::onFrame(const uint8_t* frame, size_t len, uint32_t now) {
     _lastRxMs = now;
-    // Only the newest frame can still be answered. Older ones were buffered
-    // while the loop was busy, and replying now would collide with the master
-    _telemPending = false;
-    _replyTo      = NO_HANDSHAKE;
+    Action action;
     if (frame[1] == SRXL_HANDSHAKE_ID && len >= 14) {
         const uint8_t src  = frame[3];
         const uint8_t dest = frame[4];
@@ -250,23 +283,19 @@ void Srxl2::onFrame(const uint8_t* frame, size_t len, uint32_t now) {
             _state    = RUNNING;
         } else if (dest == SRXL_MY_DEVICE_ID) {
             // While announcing, the master's handshake answers ours; otherwise reply
-            if (_state != ANNOUNCE) _replyTo = src;
+            if (_state != ANNOUNCE) action = {Action::HANDSHAKE, src};
             _state = LISTEN;
         } else {
             _state = LISTEN; // another device's handshake round
         }
-        return;
+        return action;
     }
     if (_state != RUNNING) _state = RUNNING;
-    _telemPending = (replyIdOf(frame, len) == SRXL_MY_DEVICE_ID);
+    if (replyIdOf(frame, len) == SRXL_MY_DEVICE_ID) action.kind = Action::TELEMETRY;
+    return action;
 }
 
 int16_t Srxl2::handshakeDue(uint32_t now) {
-    if (_replyTo != NO_HANDSHAKE) {
-        const int16_t dest = _replyTo;
-        _replyTo = NO_HANDSHAKE;
-        return dest;
-    }
     const uint32_t quiet = now - _lastRxMs;
     switch (_state) {
     case STARTUP:
@@ -290,25 +319,29 @@ int16_t Srxl2::handshakeDue(uint32_t now) {
 }
 
 #ifndef UNIT_TEST
+static constexpr uint32_t ECHO_TIMEOUT_MS = 10;
+
 void Srxl2::sendFrame(const uint8_t* frame, size_t len) {
     DBG(dbgTx(frame, len));
     srxlSerial.write(frame, len);
     srxlSerial.flush();
-    // Discard loopback echo — TX and RX share the same pin in half-duplex mode
-    const uint32_t deadline = millis() + 10;
-    size_t consumed = 0;
-    while (consumed < len && millis() < deadline) {
-        if (srxlSerial.available()) {
-            srxlSerial.read();
-            consumed++;
-        }
-    }
+    // Discard loopback echo — TX and RX share the same pin in half-duplex mode.
+    // readBytes() waits inside the UART driver (up to ECHO_TIMEOUT_MS) until
+    // all len bytes are in, so the task blocks instead of spinning.
+    uint8_t echo[SRXL2_MAX_FRAME];
+    srxlSerial.readBytes(echo, len);
 }
 
 void Srxl2::sendHandshake(uint8_t destId) {
     uint8_t frame[14];
     const uint32_t uid = static_cast<uint32_t>(ESP.getEfuseMac());
     const size_t len = buildHandshakeFrame(frame, sizeof(frame), uid, destId);
+    sendFrame(frame, len);
+}
+
+void Srxl2::sendTelemetry() {
+    uint8_t frame[22];
+    const size_t len = buildTelemetryReply(frame, sizeof(frame), _masterId, telemetry());
     sendFrame(frame, len);
 }
 
@@ -319,64 +352,97 @@ void Srxl2::begin() {
     // Only the pad's open-drain bit is set so the UART routing stays intact.
     gpio_ll_od_enable(&GPIO, PIN_SRXL2_TX);
     gpio_pullup_en(static_cast<gpio_num_t>(PIN_SRXL2_RX));
+    srxlSerial.setTimeout(ECHO_TIMEOUT_MS);
     resetLink(millis());
+    sVtxQueue = xQueueCreate(1, sizeof(VtxPacket));
+    DBG(dbgDumps = xQueueCreate(DBG_DUMP_SLOTS, sizeof(DbgDump)));
+    // Single core, so no pinning
+    xTaskCreate(taskEntry, "srxl2", TASK_STACK, this, TASK_PRIORITY, &sTask);
 }
 
-bool Srxl2::poll(VtxPacket* out) {
-    // Drain everything buffered before anything is sent: sendFrame() discards
-    // the next len bytes as our echo, so leftover receiver bytes would be lost
-    bool gotVtx = false;
-    while (srxlSerial.available()) {
-        const uint8_t b = srxlSerial.read();
-        DBG(dbg.bytesRx++);
-        if (_bufLen == 0 && b != SRXL2_SYNC) {
-            DBG(dbgDropUnsynced(b));
-            continue;
-        }
-        if (_bufLen < SRXL2_MAX_FRAME) {
-            _buf[_bufLen++] = b;
-        } else {
-            DBG(dbg.overflows++);
-            _bufLen = 0; // overflow: discard and resync
-        }
-        if (_bufLen == 3 && _buf[2] < 5) {
-            DBG(dbg.lenErrors++);
-            _bufLen = 0; // invalid length: resync
-        } else if (_bufLen >= 3 && _bufLen == _buf[2]) {
-            if (processBuffer(out)) gotVtx = true; // a later command overwrites *out
-            _bufLen = 0;
-        }
+bool Srxl2::takeVtxCommand(VtxPacket& out) {
+    return sVtxQueue && xQueueReceive(sVtxQueue, &out, 0) == pdTRUE;
+}
+
+void Srxl2::taskEntry(void* self) {
+    static_cast<Srxl2*>(self)->run();
+}
+
+void Srxl2::run() {
+    for (;;) {
+        while (srxlSerial.available()) processByte(srxlSerial.read());
+        const int16_t hs = handshakeDue(millis());
+        if (hs != NO_HANDSHAKE) sendHandshake(static_cast<uint8_t>(hs));
+        // Always block. On one core a priority-12 task that spins starves
+        // everything below it. 1 ms is ~11 bytes at 115200 baud.
+        vTaskDelay(1);
     }
-    // Timeouts are checked only after buffered frames are consumed, so a loop
-    // that was busy elsewhere (e.g. waiting on the VTX) doesn't drop the link
-    const int16_t hs = handshakeDue(millis());
-    if (hs != NO_HANDSHAKE) sendHandshake(static_cast<uint8_t>(hs));
-    DBG(dbgReport(_state, _masterId));
-    return gotVtx;
 }
 
-bool Srxl2::processBuffer(VtxPacket* out) {
+void Srxl2::processByte(uint8_t b) {
+    DBG(dbg.bytesRx++);
+    if (_bufLen == 0 && b != SRXL2_SYNC) {
+        DBG(dbgDropUnsynced(b));
+        return;
+    }
+    if (_bufLen < SRXL2_MAX_FRAME) {
+        _buf[_bufLen++] = b;
+    } else {
+        DBG(dbg.overflows++);
+        _bufLen = 0; // overflow: discard and resync
+    }
+    if (_bufLen == 3 && _buf[2] < 5) {
+        DBG(dbg.lenErrors++);
+        _bufLen = 0; // invalid length: resync
+    } else if (_bufLen >= 3 && _bufLen == _buf[2]) {
+        processBuffer();
+        _bufLen = 0;
+    }
+}
+
+void Srxl2::processBuffer() {
     const bool crcOk = crcValid(_buf, _bufLen);
     bool isVtx = false;
+    Action action;
     if (crcOk) {
-        onFrame(_buf, _bufLen, millis());
-        isVtx = parseVtx(_buf, _bufLen, out);
-        DBG(if (replyIdOf(_buf, _bufLen) == SRXL_MY_DEVICE_ID) {
-            dbg.pollsForUs++;
-            dbgPollUs = micros();
-        });
+        action = onFrame(_buf, _bufLen, millis());
+        VtxPacket pkt;
+        isVtx = parseVtx(_buf, _bufLen, &pkt);
+        if (isVtx) xQueueOverwrite(sVtxQueue, &pkt);
     }
     DBG(dbgFrame(_buf, _bufLen, crcOk, isVtx));
-    return isVtx;
+    if (action.kind == Action::NONE) return;
+    // Only a reply to the newest frame is on time. If more bytes are already
+    // waiting (the task was pre-empted), the master has moved on: a reply now
+    // would collide, and sendFrame() would swallow those bytes as our echo.
+    if (srxlSerial.available()) {
+        DBG(if (action.kind == Action::TELEMETRY) dbg.pollsSkipped++);
+        return;
+    }
+    if (action.kind == Action::TELEMETRY) sendTelemetry();
+    else                                  sendHandshake(action.dest);
 }
 
-void Srxl2::sendTelemetry(uint8_t band, uint8_t channel, uint8_t pit,
-                           uint8_t power, uint16_t powerDec) {
-    uint8_t frame[22];
-    const uint8_t dest = _masterId ? _masterId : SRXL_BROADCAST_ID; // 0xFF asks for a new handshake
-    const size_t len = buildTelemetryFrame(frame, sizeof(frame), dest,
-                                           band, channel, pit, power, powerDec);
-    sendFrame(frame, len);
-    _telemPending = false;
+void Srxl2::printDebug() {
+#ifdef SRXL2_DEBUG
+    static const char* const STATE_NAMES[] = {"startup", "announce", "listen", "running"};
+    DbgDump d;
+    while (xQueueReceive(dbgDumps, &d, 0) == pdTRUE) dbgPrintHex(d.tag, d.data, d.len);
+    const uint32_t now = millis();
+    if (now - dbgLastReportMs < DBG_INTERVAL_MS) return;
+    dbgLastReportMs = now;
+    SRXL2_LOCK();
+    const DbgCounters c = dbg;
+    dbg = {};
+    SRXL2_UNLOCK();
+    log_i("[SRXL2 dbg] 1s: state=%s master=%02X bytes=%u frames=%u vtx=%u badCRC=%u unsynced=%u lenErr=%u overflow=%u hsTx=%u telemTx=%u polls=%u skipped=%u replyMaxUs=%u stackFree=%u",
+          STATE_NAMES[state() & 3], _masterId, c.bytesRx, c.framesOk, c.vtxFrames, c.crcFails,
+          c.unsynced, c.lenErrors, c.overflows, c.handshakeTx, c.telemTx, c.pollsForUs,
+          c.pollsSkipped, static_cast<unsigned>(c.replyLatencyMaxUs),
+          static_cast<unsigned>(uxTaskGetStackHighWaterMark(sTask)));
+    // Bytes that never line up with 0xA6 usually mean the port is not SRXL2
+    // (wrong baud, inverted signal, or a different protocol).
+    if (c.unsynced && c.sampleLen) dbgPrintHex("unsynced sample", c.sample, c.sampleLen);
+#endif
 }
 #endif
