@@ -77,6 +77,7 @@ static void updateVtxState(uint32_t now) {
 
 void setup() {
     Serial.begin(115200);
+    Serial.setDebugOutput(true); // log_x to USB only, never UART0 (the SRXL2 wire)
     delay(2000); // let USB-CDC re-enumerate before printing
     pinMode(PIN_LED,    OUTPUT);
     pinMode(PIN_BUTTON, INPUT);
