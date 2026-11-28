@@ -5,6 +5,10 @@ var BAND_NAMES = ['Fatshark', 'Raceband', 'E', 'B', 'A'];
 var BAND_ORDER = [0, 1, 2, 3, 4];
 var bandExpanded = [true, false, false, false, false];
 
+// Frequency-table limits (firmware VTX_FREQ_MIN_MHZ / VTX_FREQ_MAX_MHZ)
+var FREQ_MIN = 5000;
+var FREQ_MAX = 5999;
+
 // Spektrum-defined power level ranges (fixed — cannot be changed by user)
 var SPEKTRUM_POWER = [
   'Off',
@@ -53,8 +57,15 @@ var es = new EventSource('/api/events');
 var lastState = null;
 
 es.addEventListener('state', function(e) {
-  var s = JSON.parse(e.data);
-  lastState = s;
+  lastState = JSON.parse(e.data);
+  renderState(lastState);
+});
+
+// Redraws the status card. Also called after the config loads or changes,
+// because labels come from the frequency table and power map, and the board
+// only resends state when the state itself changes.
+function renderState(s) {
+  if (!s) return;
   var dot      = document.getElementById('vtxDot');
   var stText   = document.getElementById('vtxStatusText');
   var stSub    = document.getElementById('vtxStatusSub');
@@ -90,7 +101,7 @@ es.addEventListener('state', function(e) {
   syncEl.textContent = sync[1];
 
   document.getElementById('st-srxl').textContent = s.srxlActive ? 'SRXL OK' : 'SRXL —';
-});
+}
 
 function protocolLabel(protocol, version) {
   if (protocol === 'smartaudio') {
@@ -120,7 +131,7 @@ function powerValueText(value) {
   for (var i = 0; i < cfg.vtxPowerMap.length; i++) {
     var entry = cfg.vtxPowerMap[i];
     if (entry && entry.outputLabel && entry.outputValue === value) {
-      return entry.outputLabel + ' mW (' + value + ')';
+      return entry.outputLabel + ' (' + value + ')';
     }
   }
   return 'power ' + value;
@@ -159,8 +170,15 @@ function syncLine(s) {
   }
 }
 
+// The browser reconnects by itself; the board resends state on connect.
 es.onerror = function() {
-  document.getElementById('connDot').className = 'conn-dot';
+  document.getElementById('connDot').className  = 'conn-dot';
+  document.getElementById('vtxDot').className   = 'dot dot-gray';
+  document.getElementById('vtxStatusText').textContent = 'Controller unreachable';
+  document.getElementById('vtxStatusSub').textContent  = 'Reconnecting… values below may be out of date';
+  var syncEl = document.getElementById('st-sync');
+  syncEl.className   = 'sync-line';
+  syncEl.textContent = '';
 };
 
 // ── Load / Save config ────────────────────────────────────────────
@@ -185,6 +203,8 @@ async function loadConfig() {
     console.warn('loadConfig failed, using defaults');
   }
   renderAll();
+  renderState(lastState);
+  loadWifiStatus();
 }
 
 function renderAll() {
@@ -206,10 +226,12 @@ function renderAll() {
 }
 
 function updateChips() {
-  var mwMap = ['Off','14mW','25mW','99mW','200mW','400mW','601+'];
+  var entry = cfg.vtxPowerMap[cfg.powerLevel];
   document.getElementById('chipBand').textContent    = BAND[cfg.band] || '?';
   document.getElementById('chipChannel').textContent = cfg.channel + 1;
-  document.getElementById('chipPower').textContent   = mwMap[cfg.powerLevel] || '?';
+  // What this level actually sends to the VTX, per the power map
+  document.getElementById('chipPower').textContent   =
+    !entry ? '?' : (entry.outputLabel || 'value ' + entry.outputValue);
 }
 
 async function postConfig() {
@@ -240,16 +262,23 @@ document.querySelectorAll('.tab').forEach(function(tab) {
     document.querySelectorAll('.panel').forEach(function(p) { p.classList.remove('active'); });
     tab.classList.add('active');
     document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+    if (tab.dataset.tab === 'wifi') loadWifiStatus();
   });
 });
 
 // ── VTX Tab ───────────────────────────────────────────────────────
 async function applyVtxSettings() {
-  cfg.band       = parseInt(document.getElementById('vtxBand').value);
-  cfg.channel    = parseInt(document.getElementById('vtxChannel').value);
+  var band    = parseInt(document.getElementById('vtxBand').value);
+  var channel = parseInt(document.getElementById('vtxChannel').value);
+  var msg = document.getElementById('vtxMsg');
+  if (!cfg.freqTable[band][channel]) {
+    showMsg(msg, 'err', BAND[band] + (channel + 1) + ' has no frequency set. Add one under Config first.');
+    return;
+  }
+  cfg.band       = band;
+  cfg.channel    = channel;
   cfg.powerLevel = parseInt(document.getElementById('vtxPower').value);
   updateChips();
-  var msg = document.getElementById('vtxMsg');
   try {
     var res = await fetch('/api/vtx', {
       method: 'POST',
@@ -257,7 +286,7 @@ async function applyVtxSettings() {
       body: JSON.stringify({ band: cfg.band, channel: cfg.channel, powerLevel: cfg.powerLevel }),
     });
     if (!res.ok) {
-      showMsg(msg, 'err', 'Error: ' + res.status);
+      showMsg(msg, 'err', 'Error: ' + await errorText(res));
       return;
     }
     // The firmware only queued the request; wait for the VTX to report it back.
@@ -308,7 +337,14 @@ function setWifiMode(mode, silent) {
 
 async function saveWifiSettings() {
   var isAp = cfg.wifiMode === 'ap';
+  var msgEl = document.getElementById(isAp ? 'wifiMsg' : 'clientMsg');
   if (isAp) {
+    // WPA2 needs 8-63 characters; anything else and the hotspot won't start
+    var pass = document.getElementById('apPass').value;
+    if (pass.length > 0 && (pass.length < 8 || pass.length > 63)) {
+      showMsg(msgEl, 'err', 'Hotspot password must be 8–63 characters, or empty for an open network.');
+      return;
+    }
     cfg.apSsid    = document.getElementById('apSsid').value;
     cfg.apPass    = document.getElementById('apPass').value;
     cfg.apChannel = parseInt(document.getElementById('apChannel').value);
@@ -316,7 +352,6 @@ async function saveWifiSettings() {
     cfg.wifiSsid = document.getElementById('clientSsid').value;
     cfg.wifiPass = document.getElementById('clientPass').value;
   }
-  var msgEl = document.getElementById(isAp ? 'wifiMsg' : 'clientMsg');
   try {
     var res = await fetch('/api/config', {
       method: 'POST',
@@ -336,15 +371,40 @@ async function saveWifiSettings() {
   }
 }
 
+// The board scans in the background: 202 means "still scanning", poll again.
 async function scanNetworks() {
   var list = document.getElementById('networkList');
   list.innerHTML = '<div class="network-empty">Scanning…</div>';
+  var deadline = Date.now() + 15000;
   try {
-    var res = await fetch('/api/scan');
-    var networks = await res.json();
-    renderNetworks(networks);
+    while (Date.now() < deadline) {
+      var res = await fetch('/api/scan');
+      if (res.status === 200) {
+        renderNetworks(await res.json());
+        return;
+      }
+      if (res.status !== 202) throw new Error(res.status);
+      await new Promise(function(r) { setTimeout(r, 500); });
+    }
+    list.innerHTML = '<div class="network-empty">Scan timed out.</div>';
   } catch (err) {
     list.innerHTML = '<div class="network-empty">Scan failed.</div>';
+  }
+}
+
+async function loadWifiStatus() {
+  try {
+    var res = await fetch('/api/wifi');
+    if (!res.ok) return;
+    var w = await res.json();
+    document.getElementById('connStatusDot').className = 'dot ' + (w.connected ? 'dot-green' : 'dot-gray');
+    document.getElementById('connStatusText').textContent =
+      w.connected ? 'Connected to ' + w.ssid : 'Not connected (running hotspot "' + w.ssid + '")';
+    document.getElementById('connIp').textContent = w.connected ? w.ip : '—';
+    document.getElementById('connGw').textContent = w.connected ? w.gateway : '—';
+    if (!w.connected) document.getElementById('apAddressVal').textContent = w.ip;
+  } catch (err) {
+    console.warn('loadWifiStatus failed');
   }
 }
 
@@ -384,8 +444,16 @@ function togglePassVis(id, btn) {
 }
 
 // ── Config Tab ────────────────────────────────────────────────────
+// The protocol driver is chosen at boot, so a new protocol only takes effect
+// through Save Config, which makes the controller restart.
 function saveProtocol() {
-  cfg.protocol = document.getElementById('vtxProtocol').value;
+  var msg = document.getElementById('configMsg');
+  if (document.getElementById('vtxProtocol').value === cfg.protocol) {
+    msg.className = 'status-msg';
+    return;
+  }
+  msg.className   = 'status-msg pending';
+  msg.textContent = 'Press Save Config to switch protocol. The controller will restart.';
 }
 
 async function saveConfig() {
@@ -393,7 +461,13 @@ async function saveConfig() {
   var msg = document.getElementById('configMsg');
   try {
     var res = await postConfig();
-    showMsg(msg, res.ok ? 'ok' : 'err', res.ok ? 'Config saved.' : 'Error: ' + res.status);
+    if (!res.ok) {
+      showMsg(msg, 'err', 'Error: ' + await errorText(res));
+      return;
+    }
+    var body = await res.json();
+    showMsg(msg, 'ok', body.restart ? 'Saved. The controller is restarting to switch protocol…'
+                                    : 'Config saved.');
   } catch (err) {
     showMsg(msg, 'err', 'Network error');
   }
@@ -473,6 +547,8 @@ function setPowerMapField(i, field, val) {
   if (field === 'outputValue') cfg.vtxPowerMap[i].outputValue = parseInt(val) || 0;
   else                         cfg.vtxPowerMap[i].outputLabel = val;
   postConfig().catch(function(){});
+  updateChips();
+  renderState(lastState);
 }
 
 // ── Add Dialog ────────────────────────────────────────────────────
@@ -493,14 +569,15 @@ function confirmAdd() {
   var bandVal = document.getElementById('addBand').value;
   var freq    = parseInt(document.getElementById('addFreq').value);
   if (bandVal === '') { alert('Please select a band.'); return; }
-  if (isNaN(freq) || freq < 5400 || freq > 6000) {
-    alert('Enter a valid frequency (5400–6000 MHz).');
+  if (!validFreq(freq)) {
+    alert('Enter a frequency from ' + FREQ_MIN + ' to ' + FREQ_MAX + ' MHz.');
     return;
   }
   var bi = parseInt(bandVal);
   var ci = addCh - 1;
   cfg.freqTable[bi][ci] = freq;
   renderBandGroups();
+  renderState(lastState);
   hideModal('addModal');
   postConfig().catch(function(){});
 }
@@ -520,12 +597,13 @@ function showEditDialog(bi, ci) {
 function confirmEdit() {
   if (!editTarget) return;
   var freq = parseInt(document.getElementById('editFreq').value);
-  if (isNaN(freq) || freq < 5400 || freq > 6000) {
-    alert('Enter a valid frequency (5400–6000 MHz).');
+  if (!validFreq(freq)) {
+    alert('Enter a frequency from ' + FREQ_MIN + ' to ' + FREQ_MAX + ' MHz.');
     return;
   }
   cfg.freqTable[editTarget.bi][editTarget.ci] = freq;
   renderBandGroups();
+  renderState(lastState);
   hideModal('editModal');
   postConfig().catch(function(){});
   editTarget = null;
@@ -545,6 +623,7 @@ function confirmDelete() {
   if (!deleteTarget) return;
   cfg.freqTable[deleteTarget.bi][deleteTarget.ci] = 0;
   renderBandGroups();
+  renderState(lastState);
   hideModal('deleteModal');
   postConfig().catch(function(){});
   deleteTarget = null;
@@ -555,24 +634,83 @@ function uploadJson() {
   document.getElementById('jsonUpload').click();
 }
 
+// Accepts this app's {"freqTable": 5x8} export, or a Betaflight VTX table
+// file ({"vtx_table": {"bands_list": [...]}}), whose bands are matched to
+// Spektrum's F, R, E, B, A by letter.
 function handleJsonUpload(event) {
   var file = event.target.files[0];
   if (!file) return;
+  var msg = document.getElementById('configMsg');
   var reader = new FileReader();
   reader.onload = function(e) {
+    var data;
     try {
-      var data = JSON.parse(e.target.result);
-      if (data.freqTable) {
-        cfg.freqTable = data.freqTable;
-        renderBandGroups();
-        postConfig().catch(function(){});
-      }
+      data = JSON.parse(e.target.result);
     } catch (err) {
-      alert('Invalid JSON file.');
+      showMsg(msg, 'err', 'Not a JSON file.');
+      return;
     }
+    var result = data && data.vtx_table ? importBetaflightTable(data.vtx_table)
+               : data && data.freqTable ? importFreqTable(data.freqTable)
+               : {error: 'Unrecognised file: expected "freqTable" or a Betaflight VTX table.'};
+    if (result.error) {
+      showMsg(msg, 'err', result.error);
+      return;
+    }
+    cfg.freqTable = result.table;
+    renderBandGroups();
+    renderState(lastState);
+    postConfig().catch(function(){});
+    showMsg(msg, 'ok', result.note);
   };
   reader.readAsText(file);
   event.target.value = '';
+}
+
+function validFreq(f) {
+  return typeof f === 'number' && f >= FREQ_MIN && f <= FREQ_MAX;
+}
+
+function importFreqTable(table) {
+  if (!Array.isArray(table) || table.length !== BAND.length) {
+    return {error: 'freqTable must have ' + BAND.length + ' bands (F, R, E, B, A).'};
+  }
+  for (var b = 0; b < table.length; b++) {
+    if (!Array.isArray(table[b]) || table[b].length !== 8) {
+      return {error: 'Band ' + BAND[b] + ' must have 8 channels.'};
+    }
+    for (var c = 0; c < 8; c++) {
+      if (table[b][c] !== 0 && !validFreq(table[b][c])) {
+        return {error: BAND[b] + (c + 1) + ': ' + table[b][c] + ' is not 0 or ' + FREQ_MIN + '–' + FREQ_MAX + ' MHz.'};
+      }
+    }
+  }
+  return {table: table, note: 'Frequency table imported.'};
+}
+
+function importBetaflightTable(vt) {
+  if (!vt || !Array.isArray(vt.bands_list)) return {error: 'Betaflight file has no bands_list.'};
+  var table = cfg.freqTable.map(function(row) { return row.slice(); });
+  var used = [], skipped = [];
+  vt.bands_list.forEach(function(band) {
+    var bi = BAND.indexOf(String(band.letter || '').toUpperCase());
+    var freqs = band.frequencies || [];
+    var ok = bi >= 0 && freqs.length === 8 &&
+             freqs.every(function(f) { return f === 0 || validFreq(f); });
+    if (!ok) { skipped.push(band.letter || band.name || '?'); return; }
+    table[bi] = freqs.slice();
+    used.push(band.letter);
+  });
+  if (!used.length) return {error: 'No bands in the file match F, R, E, B or A.'};
+  var note = 'Imported bands ' + used.join(', ') + '.';
+  if (skipped.length) note += ' Skipped: ' + skipped.join(', ') + '.';
+  if (Array.isArray(vt.powerlevels_list) && vt.powerlevels_list.length) {
+    // Power can't be mapped automatically: Spektrum has its own 7 levels
+    note += ' Betaflight power values ' + vt.powerlevels_list.map(function(p) {
+      return p.value + ' (' + String(p.label).trim() + ')';
+    }).join(', ') + ': enter these in the power map.';
+  }
+  return {table: table, note: note};
 }
 
 // ── Modals ────────────────────────────────────────────────────────
@@ -584,6 +722,14 @@ function overlayClick(event, id) {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────
+async function errorText(res) {
+  try {
+    var body = await res.json();
+    if (body && body.error) return body.error;
+  } catch (err) {}
+  return 'HTTP ' + res.status;
+}
+
 function showMsg(el, type, text) {
   el.className = 'status-msg ' + type;
   el.textContent = text;

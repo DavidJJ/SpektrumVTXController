@@ -7,6 +7,10 @@
 #define VTX_NUM_BANDS    5
 #define VTX_NUM_CHANNELS 8
 #define VTX_POWER_LEVELS 8
+// Frequency-table entries: 0 = empty slot, otherwise this range (SmartAudio
+// Set Frequency limits, Betaflight VTX_SMARTAUDIO_MIN/MAX_FREQUENCY_MHZ)
+#define VTX_FREQ_MIN_MHZ 5000
+#define VTX_FREQ_MAX_MHZ 5999
 
 struct PowerMapEntry {
     uint16_t outputValue;
@@ -24,10 +28,12 @@ struct VtxConfig {
     uint8_t  channel;      // Active channel (0-7)
     uint8_t  powerLevel;   // Active power (Spektrum index 0-7)
     uint16_t freqTable[VTX_NUM_BANDS][VTX_NUM_CHANNELS]; // MHz
-    char     protocol[16]; // "smartaudio" | "tramp" | "hdzero"
+    char     protocol[16]; // "smartaudio" | "tramp" | "openvtx" | "hdzero"
     PowerMapEntry vtxPowerMap[VTX_POWER_LEVELS];
 
     void loadDefaults();
     bool toJson(JsonDocument& doc) const;
     bool fromJson(const JsonDocument& doc);
+
+    static bool isKnownProtocol(const char* name);
 };

@@ -13,6 +13,34 @@ static volatile bool  sVtxCmdPending = false;
 static VtxCmd         sVtxCmd        = {};
 static uint16_t       sVtxSeq        = 0;
 
+// Collects a POST body that may arrive in several chunks (one per TCP
+// segment) and parses it once the last chunk is in. Returns true only then;
+// on any error it has already sent the response. The request frees
+// _tempObject itself.
+static bool readJsonBody(AsyncWebServerRequest* req, uint8_t* data, size_t len,
+                         size_t index, size_t total, JsonDocument& doc) {
+    static constexpr size_t MAX_BODY = 4096;
+    if (total > MAX_BODY) {
+        if (index == 0) req->send(413, "application/json", "{\"error\":\"body too large\"}");
+        return false;
+    }
+    if (index == 0) {
+        req->_tempObject = malloc(total);
+        if (!req->_tempObject) {
+            req->send(500, "application/json", "{\"error\":\"out of memory\"}");
+            return false;
+        }
+    }
+    if (!req->_tempObject) return false;
+    memcpy(static_cast<uint8_t*>(req->_tempObject) + index, data, len);
+    if (index + len < total) return false;
+    if (deserializeJson(doc, static_cast<const char*>(req->_tempObject), total)) {
+        req->send(400, "application/json", "{\"error\":\"invalid JSON\"}");
+        return false;
+    }
+    return true;
+}
+
 static String serializeState(const VtxState& s) {
     JsonDocument doc;
     doc["vtxLinked"]          = s.vtxLinked;
@@ -57,26 +85,24 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
     });
 
     // ── POST /api/config — saves all non-VTX settings ────────────────
-    // Caller sets "restart":true when WiFi settings changed.
+    // Caller sets "restart":true when WiFi settings changed. A protocol
+    // change restarts too: the driver is only chosen at boot.
     server.on("/api/config", HTTP_POST,
         [](AsyncWebServerRequest* req) {},
         nullptr,
         [cfg, store](AsyncWebServerRequest* req, uint8_t* data,
                      size_t len, size_t index, size_t total) {
-            if (index + len < total) {
-                req->send(400, "application/json", "{\"error\":\"chunked body unsupported\"}");
-                return;
-            }
             JsonDocument doc;
-            if (deserializeJson(doc, data, len)) {
-                req->send(400, "application/json", "{\"error\":\"invalid JSON\"}");
-                return;
-            }
-            const bool wantRestart = doc["restart"] | false;
+            if (!readJsonBody(req, data, len, index, total, doc)) return;
+            char oldProtocol[sizeof(cfg->protocol)];
+            strncpy(oldProtocol, cfg->protocol, sizeof(oldProtocol));
             cfg->fromJson(doc);
             store->save(*cfg);
-            if (wantRestart) sRestartPending = true;
-            req->send(200, "application/json", "{\"ok\":true}");
+            const bool protocolChanged = strcmp(oldProtocol, cfg->protocol) != 0;
+            const bool restart = (doc["restart"] | false) || protocolChanged;
+            if (restart) sRestartPending = true;
+            req->send(200, "application/json",
+                      restart ? "{\"ok\":true,\"restart\":true}" : "{\"ok\":true}");
         }
     );
 
@@ -86,15 +112,8 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
         nullptr,
         [cfg, store](AsyncWebServerRequest* req, uint8_t* data,
                      size_t len, size_t index, size_t total) {
-            if (index + len < total) {
-                req->send(400, "application/json", "{\"error\":\"chunked body unsupported\"}");
-                return;
-            }
             JsonDocument doc;
-            if (deserializeJson(doc, data, len)) {
-                req->send(400, "application/json", "{\"error\":\"invalid JSON\"}");
-                return;
-            }
+            if (!readJsonBody(req, data, len, index, total, doc)) return;
 
             const uint8_t band  = doc["band"]       | cfg->band;
             const uint8_t ch    = doc["channel"]     | cfg->channel;
@@ -102,6 +121,11 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
 
             if (band >= VTX_NUM_BANDS || ch >= VTX_NUM_CHANNELS || power > 6) {
                 req->send(400, "application/json", "{\"error\":\"out of range\"}");
+                return;
+            }
+            if (cfg->freqTable[band][ch] == 0) {
+                req->send(400, "application/json",
+                          "{\"error\":\"no frequency set for this channel\"}");
                 return;
             }
 
@@ -123,18 +147,31 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
     );
 
     // ── GET /api/scan — WiFi network scan ────────────────────────────
+    // Asynchronous: the first call starts a scan and returns 202; the page
+    // polls until it gets 200 with the results. A blocking scan would stall
+    // the web server's network task (which has a watchdog) for seconds.
     server.on("/api/scan", HTTP_GET, [](AsyncWebServerRequest* req) {
-        // AP_STA allows scanning while AP is running
-        const wifi_mode_t prevMode = WiFi.getMode();
-        if (prevMode == WIFI_AP) WiFi.mode(WIFI_AP_STA);
-
-        const int n = WiFi.scanNetworks(false, false);
-
-        if (prevMode == WIFI_AP) WiFi.mode(WIFI_AP);
+        static wifi_mode_t modeBeforeScan = WIFI_MODE_NULL;
+        const int16_t n = WiFi.scanComplete();
+        if (n == WIFI_SCAN_RUNNING) {
+            req->send(202, "application/json", "{\"scanning\":true}");
+            return;
+        }
+        if (n == WIFI_SCAN_FAILED) {
+            // AP_STA lets the radio scan while the hotspot stays up
+            modeBeforeScan = WiFi.getMode();
+            if (modeBeforeScan == WIFI_AP) WiFi.mode(WIFI_AP_STA);
+            if (WiFi.scanNetworks(true) == WIFI_SCAN_FAILED) {
+                if (modeBeforeScan == WIFI_AP) WiFi.mode(WIFI_AP);
+                req->send(500, "application/json", "{\"error\":\"scan failed to start\"}");
+                return;
+            }
+            req->send(202, "application/json", "{\"scanning\":true}");
+            return;
+        }
 
         JsonDocument doc;
         JsonArray arr = doc.to<JsonArray>();
-
         for (int i = 0; i < n && i < 20; i++) {
             JsonObject net = arr.add<JsonObject>();
             net["ssid"]  = WiFi.SSID(i);
@@ -154,7 +191,29 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
             net["authMode"] = auth;
         }
         WiFi.scanDelete();
+        if (modeBeforeScan == WIFI_AP) WiFi.mode(WIFI_AP);
+        modeBeforeScan = WIFI_MODE_NULL;
 
+        String body;
+        serializeJson(doc, body);
+        req->send(200, "application/json", body);
+    });
+
+    // ── GET /api/wifi — current connection, for the WiFi tab ─────────
+    server.on("/api/wifi", HTTP_GET, [](AsyncWebServerRequest* req) {
+        JsonDocument doc;
+        const bool sta = (WiFi.getMode() & WIFI_STA) && WiFi.status() == WL_CONNECTED;
+        doc["mode"]      = sta ? "client" : "ap";
+        doc["connected"] = sta;
+        if (sta) {
+            doc["ssid"]    = WiFi.SSID();
+            doc["ip"]      = WiFi.localIP().toString();
+            doc["gateway"] = WiFi.gatewayIP().toString();
+            doc["rssi"]    = WiFi.RSSI();
+        } else {
+            doc["ssid"]    = WiFi.softAPSSID();
+            doc["ip"]      = WiFi.softAPIP().toString();
+        }
         String body;
         serializeJson(doc, body);
         req->send(200, "application/json", body);

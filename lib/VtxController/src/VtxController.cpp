@@ -8,6 +8,7 @@ void VtxController::begin(VtxProtocol* vtx) {
 bool VtxController::requestChannel(uint8_t band, uint8_t channel) {
     if (band >= VTX_NUM_BANDS || channel >= VTX_NUM_CHANNELS) return false;
     const uint16_t freq = _cfg.freqTable[band][channel];
+    if (freq == 0) return false;  // slot deleted in the frequency table
     if (!_want.hasFreq || _want.freqMhz != freq ||
         _want.band != band || _want.channel != channel) {
         _retriesLeft = MAX_RETRIES;

@@ -125,7 +125,7 @@
           </div>
           <div class="form-group">
             <label>Password <span class="label-hint">Leave blank for open network</span></label>
-            <input type="password" id="apPass" placeholder="Leave blank for open network">
+            <input type="password" id="apPass" maxlength="63" placeholder="8–63 characters, or blank for open network">
           </div>
           <div class="form-group">
             <label>WiFi Channel</label>
@@ -210,7 +210,6 @@
         <select id="vtxProtocol" onchange="saveProtocol()">
           <option value="smartaudio">Smart Audio</option>
           <option value="tramp">IRC Tramp</option>
-          <option value="msp">MSP</option>
         </select>
       </div>
 
@@ -270,13 +269,13 @@
       <div class="sheet-row">
         <label class="sheet-label">Frequency</label>
         <div class="freq-input-wrap">
-          <input type="number" id="addFreq" placeholder="e.g. 5740" min="5400" max="6000">
+          <input type="number" id="addFreq" placeholder="e.g. 5740" min="5000" max="5999">
           <span class="freq-unit">MHz</span>
         </div>
       </div>
       <div class="hint-row">
         <span class="hint-icon">⚠</span>
-        <span class="hint-text">Valid FPV range: 5645–5945 MHz</span>
+        <span class="hint-text">Allowed: 5000–5999 MHz. Standard FPV bands span 5645–5945.</span>
       </div>
       <div class="sheet-btn-group">
         <button class="btn-green" onclick="confirmAdd()">+ Add Entry</button>
@@ -302,13 +301,13 @@
       <div class="sheet-row">
         <label class="sheet-label">Frequency</label>
         <div class="freq-input-wrap">
-          <input type="number" id="editFreq" min="5400" max="6000">
+          <input type="number" id="editFreq" min="5000" max="5999">
           <span class="freq-unit">MHz</span>
         </div>
       </div>
       <div class="hint-row">
         <span class="hint-icon">⚠</span>
-        <span class="hint-text">Valid FPV range: 5645–5945 MHz</span>
+        <span class="hint-text">Allowed: 5000–5999 MHz. Standard FPV bands span 5645–5945.</span>
       </div>
       <div class="sheet-btn-group">
         <button class="btn-primary" onclick="confirmEdit()">✓ Save</button>
