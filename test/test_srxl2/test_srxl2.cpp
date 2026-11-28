@@ -232,18 +232,21 @@ void test_link_master_handshake_answers_announcement() {
     link.resetLink(0);
     link.handshakeDue(50);                       // announced
     uint8_t hs[14];
-    link.onFrame(hs, makeHandshake(hs, 0x21, SRXL_MY_DEVICE_ID), 55);
+    const Srxl2::Action a = link.onFrame(hs, makeHandshake(hs, 0x21, SRXL_MY_DEVICE_ID), 55);
+    TEST_ASSERT_EQUAL(Srxl2::Action::NONE, a.kind);  // no echo reply
     TEST_ASSERT_EQUAL(Srxl2::LISTEN, link.state());
-    TEST_ASSERT_EQUAL_INT16(Srxl2::NO_HANDSHAKE, link.handshakeDue(56)); // no echo reply
+    TEST_ASSERT_EQUAL_INT16(Srxl2::NO_HANDSHAKE, link.handshakeDue(56));
 }
 
 void test_link_replies_to_unsolicited_master_handshake() {
     Srxl2 link;
     link.resetLink(0);
     uint8_t hs[14];
-    link.onFrame(hs, makeHandshake(hs, 0x21, SRXL_MY_DEVICE_ID), 10); // still in startup
-    TEST_ASSERT_EQUAL_INT16(0x21, link.handshakeDue(11));
-    TEST_ASSERT_EQUAL_INT16(Srxl2::NO_HANDSHAKE, link.handshakeDue(12));
+    // still in startup
+    const Srxl2::Action a = link.onFrame(hs, makeHandshake(hs, 0x21, SRXL_MY_DEVICE_ID), 10);
+    TEST_ASSERT_EQUAL(Srxl2::Action::HANDSHAKE, a.kind);
+    TEST_ASSERT_EQUAL_HEX8(0x21, a.dest);
+    TEST_ASSERT_EQUAL_INT16(Srxl2::NO_HANDSHAKE, link.handshakeDue(11)); // answered once, not again
 }
 
 void test_link_broadcast_handshake_starts_running() {
@@ -265,46 +268,66 @@ void test_link_silence_drops_back_to_startup() {
     TEST_ASSERT_EQUAL_HEX8(0x21, link.masterId()); // kept, so telemetry isn't sent to 0xFF
 }
 
-void test_link_ctrl_poll_for_us_sets_telem_pending() {
+void test_link_ctrl_poll_for_us_returns_telemetry() {
     Srxl2 link;
     link.resetLink(0);
     uint8_t frame[12];
     makeCtrlFrame(frame, sizeof(frame), SRXL_MY_DEVICE_ID, 0, 0, 0, 0);
-    link.onFrame(frame, 12, 5);
-    TEST_ASSERT_TRUE(link.telemPending());
+    TEST_ASSERT_EQUAL(Srxl2::Action::TELEMETRY, link.onFrame(frame, 12, 5).kind);
     TEST_ASSERT_EQUAL(Srxl2::RUNNING, link.state());
 }
 
-void test_link_poll_for_other_device_no_telem() {
+void test_link_poll_for_other_device_returns_none() {
     Srxl2 link;
     link.resetLink(0);
     uint8_t frame[12];
     makeCtrlFrame(frame, sizeof(frame), 0x21, 0, 0, 0, 0);
-    link.onFrame(frame, 12, 5);
-    TEST_ASSERT_FALSE(link.telemPending());
+    TEST_ASSERT_EQUAL(Srxl2::Action::NONE, link.onFrame(frame, 12, 5).kind);
 }
 
-// A poll that was buffered behind newer frames has missed its reply slot
-void test_link_stale_poll_is_not_answered() {
+void test_link_broadcast_handshake_returns_none() {
     Srxl2 link;
     link.resetLink(0);
-    uint8_t poll[12], other[12];
-    makeCtrlFrame(poll,  sizeof(poll),  SRXL_MY_DEVICE_ID, 0, 0, 0, 0);
-    makeCtrlFrame(other, sizeof(other), 0x00, 0, 0, 0, 0);
-    link.onFrame(poll, 12, 5);
-    link.onFrame(other, 12, 5);
-    TEST_ASSERT_FALSE(link.telemPending());
+    uint8_t hs[14];
+    TEST_ASSERT_EQUAL(Srxl2::Action::NONE, link.onFrame(hs, makeHandshake(hs, 0x21, 0xFF), 60).kind);
 }
 
-void test_link_stale_handshake_is_not_answered() {
+// --- telemetry snapshot ---
+
+void test_telemetry_snapshot_round_trip() {
     Srxl2 link;
-    link.resetLink(0);
-    uint8_t hs[14], other[12];
-    makeHandshake(hs, 0x21, SRXL_MY_DEVICE_ID);
-    makeCtrlFrame(other, sizeof(other), 0x00, 0, 0, 0, 0);
-    link.onFrame(hs, 14, 10);
-    link.onFrame(other, 12, 10);
-    TEST_ASSERT_EQUAL_INT16(Srxl2::NO_HANDSHAKE, link.handshakeDue(11));
+    VtxTelemetry t;
+    t.band = 2; t.channel = 5; t.pit = 1; t.power = 3; t.powerMw = 600;
+    link.setTelemetry(t);
+    const VtxTelemetry got = link.telemetry();
+    TEST_ASSERT_EQUAL_UINT8(2, got.band);
+    TEST_ASSERT_EQUAL_UINT8(5, got.channel);
+    TEST_ASSERT_EQUAL_UINT8(1, got.pit);
+    TEST_ASSERT_EQUAL_UINT8(3, got.power);
+    TEST_ASSERT_EQUAL_UINT16(600, got.powerMw);
+}
+
+void test_telemetry_reply_goes_to_master() {
+    VtxTelemetry t;
+    t.band = 1; t.channel = 3; t.power = 2; t.powerMw = 0x0190; // 400 mW
+    uint8_t frame[22];
+    TEST_ASSERT_EQUAL(22, (int)Srxl2::buildTelemetryReply(frame, sizeof(frame), 0x21, t));
+    TEST_ASSERT_EQUAL_HEX8(0x21, frame[3]);
+    TEST_ASSERT_EQUAL_UINT8(1, frame[6]);
+    TEST_ASSERT_EQUAL_UINT8(3, frame[7]);
+    TEST_ASSERT_EQUAL_UINT8(0, frame[8]);
+    TEST_ASSERT_EQUAL_UINT8(2, frame[9]);
+    TEST_ASSERT_EQUAL_HEX8(0x90, frame[10]); // powerMw little-endian
+    TEST_ASSERT_EQUAL_HEX8(0x01, frame[11]);
+    for (int i = 13; i < 20; i++) TEST_ASSERT_EQUAL_HEX8(0xFF, frame[i]);
+    TEST_ASSERT_TRUE(Srxl2::crcValid(frame, 22));
+}
+
+void test_telemetry_reply_without_master_is_broadcast() {
+    VtxTelemetry t;
+    uint8_t frame[22];
+    Srxl2::buildTelemetryReply(frame, sizeof(frame), 0x00, t);
+    TEST_ASSERT_EQUAL_HEX8(SRXL_BROADCAST_ID, frame[3]);
 }
 
 int main(int argc, char **argv) {
@@ -317,10 +340,12 @@ int main(int argc, char **argv) {
     RUN_TEST(test_link_replies_to_unsolicited_master_handshake);
     RUN_TEST(test_link_broadcast_handshake_starts_running);
     RUN_TEST(test_link_silence_drops_back_to_startup);
-    RUN_TEST(test_link_ctrl_poll_for_us_sets_telem_pending);
-    RUN_TEST(test_link_poll_for_other_device_no_telem);
-    RUN_TEST(test_link_stale_poll_is_not_answered);
-    RUN_TEST(test_link_stale_handshake_is_not_answered);
+    RUN_TEST(test_link_ctrl_poll_for_us_returns_telemetry);
+    RUN_TEST(test_link_poll_for_other_device_returns_none);
+    RUN_TEST(test_link_broadcast_handshake_returns_none);
+    RUN_TEST(test_telemetry_snapshot_round_trip);
+    RUN_TEST(test_telemetry_reply_goes_to_master);
+    RUN_TEST(test_telemetry_reply_without_master_is_broadcast);
     RUN_TEST(test_find_vtx_not_present);
     RUN_TEST(test_find_vtx_present);
     RUN_TEST(test_valid_frame_parsed);

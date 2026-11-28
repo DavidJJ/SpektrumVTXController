@@ -9,6 +9,12 @@ struct VtxPacket {
     uint8_t power;     // Power level index (0-6)
 };
 
+// What loop() publishes for the task to report when the master polls us
+struct VtxTelemetry {
+    uint8_t  band = 0, channel = 0, pit = 0, power = 0;
+    uint16_t powerMw = 0;
+};
+
 #define SRXL2_SYNC          0xA6
 #define SRXL2_TYPE_CHANNEL  0xE0
 #define SRXL2_TYPE_CTRL     0xCD
@@ -25,8 +31,18 @@ struct VtxPacket {
 #define TELE_DEVICE_VTX     0x0D
 #define SRXL2_MAX_FRAME     80
 
+// The receiver link runs in its own FreeRTOS task, which owns UART0 and
+// answers polls and handshakes the moment they arrive. loop() only talks to it
+// through takeVtxCommand(), setTelemetry(), linked() and printDebug(). The task
+// must never log: a USB write can block for seconds when no host is reading.
 class Srxl2 {
 public:
+    // What to send in reply to a frame, decided by onFrame()
+    struct Action {
+        enum Kind : uint8_t { NONE, TELEMETRY, HANDSHAKE } kind = NONE;
+        uint8_t dest = 0;   // HANDSHAKE: destDevID to send to
+    };
+
     // Handshake state, after the reference library's SrxlState
     enum State : uint8_t { STARTUP, ANNOUNCE, LISTEN, RUNNING };
     static constexpr uint32_t STARTUP_MS   = 50;  // quiet bus before announcing
@@ -34,18 +50,23 @@ public:
     static constexpr uint32_t LISTEN_MS    = 150; // wait for the master's handshake
     static constexpr uint32_t RX_TIMEOUT_MS = 50; // silence that drops a running link
     static constexpr int16_t  NO_HANDSHAKE = -1;
+    // Above AsyncTCP (10) so web traffic can't delay a reply, below lwIP (18).
+    // Single core: the task blocks every iteration so lower priorities still run.
+    static constexpr unsigned TASK_PRIORITY = 12;
+    static constexpr unsigned TASK_STACK    = 4096;
 
-    void begin();
-    bool poll(VtxPacket* out);
-    bool telemPending() const { return _telemPending; }
-    void sendTelemetry(uint8_t band, uint8_t channel, uint8_t pit,
-                       uint8_t power, uint16_t powerDec);
+    void begin();                            // opens UART0 and starts the task
+    bool takeVtxCommand(VtxPacket& out);     // newest VTX command since the last call
+    void setTelemetry(const VtxTelemetry& t);
+    VtxTelemetry telemetry() const;
+    void printDebug();                       // SRXL2_DEBUG: call from loop(), no-op otherwise
 
     // Link state machine, kept free of I/O so it can be unit-tested.
-    // onFrame() takes CRC-valid frames; handshakeDue() returns the destDevID
-    // of a handshake to send now, or NO_HANDSHAKE.
+    // onFrame() takes CRC-valid frames and says what to send back right away;
+    // handshakeDue() returns the destDevID of an unprompted handshake to send
+    // now, or NO_HANDSHAKE.
     void    resetLink(uint32_t now);
-    void    onFrame(const uint8_t* frame, size_t len, uint32_t now);
+    Action  onFrame(const uint8_t* frame, size_t len, uint32_t now);
     int16_t handshakeDue(uint32_t now);
     State   state() const    { return _state; }
     bool    linked() const   { return _state == RUNNING; }
@@ -64,19 +85,27 @@ public:
     static size_t   buildTelemetryFrame(uint8_t* frame, size_t frameSize, uint8_t destId,
                                         uint8_t band, uint8_t channel, uint8_t pit,
                                         uint8_t power, uint16_t powerDec);
+    // Telemetry to the master, or to 0xFF (which asks for a new handshake) if none is known
+    static size_t   buildTelemetryReply(uint8_t* frame, size_t frameSize, uint8_t masterId,
+                                        const VtxTelemetry& t);
 
 private:
     uint8_t  _buf[SRXL2_MAX_FRAME];
     uint8_t  _bufLen       = 0;
-    bool     _telemPending = false;
 
-    State    _state        = STARTUP;
+    // Written by the task, read by loop() via linked(). One byte on a single
+    // core, so a load or store can't tear; volatile keeps loop() re-reading it.
+    volatile State _state  = STARTUP;
     uint8_t  _masterId     = 0;      // set by the master's broadcast handshake, kept across resets
-    int16_t  _replyTo      = NO_HANDSHAKE;
     uint32_t _lastRxMs     = 0;      // last valid frame, or state entry
     uint32_t _lastTxMs     = 0;      // last unprompted handshake
+    VtxTelemetry _telem;             // guarded by a spinlock in Srxl2.cpp
 
-    bool processBuffer(VtxPacket* out);
+    static void taskEntry(void* self);
+    void run();
+    void processByte(uint8_t b);
+    void processBuffer();
     void sendFrame(const uint8_t* frame, size_t len);
     void sendHandshake(uint8_t destId);
+    void sendTelemetry();
 };
