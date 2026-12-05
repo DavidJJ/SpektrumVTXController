@@ -137,15 +137,15 @@ Power levels follow the Spektrum power index:
 
 Copyright © 2026 David Just.
 
-This project is licensed under the [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0). The full text is in [LICENSE](LICENSE).
+This project is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License](https://www.gnu.org/licenses/gpl-3.0.html) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (GPL-3.0-or-later). The full text is in [LICENSE](LICENSE).
 
-In short, you may use, copy, modify and share this project, including built firmware, as long as you:
+In short, you may use, copy, modify and share this project, including built firmware and for commercial purposes, as long as anyone you give firmware or a device running it to:
 
-- **give credit:** name the original author and link to this repository
-- **don't use it commercially:** no selling it, or products and services built on it, without permission
-- **share alike:** release modified versions under the same license
+- **gets the source:** the complete corresponding source code, including your changes
+- **gets the same rights:** modified versions are released under GPL-3.0-or-later too
+- **keeps the notices:** copyright and license notices stay intact
 
-For commercial use, contact the author.
+This project is distributed WITHOUT ANY WARRANTY; see the license for details.
 
 This license covers this project's own code and documentation only. Third-party material keeps its own license:
 

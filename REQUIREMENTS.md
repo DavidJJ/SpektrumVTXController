@@ -47,7 +47,7 @@ The builder and flasher is assumed to be technically capable (can wire a board, 
     - SRXL2: GPIO1 TX + GPIO0 RX (UART0, 115200 baud), both tied to the single SRXL2 wire
     - VTX output: GPIO3 TX + GPIO4 RX (UART1, baud varies by protocol), both tied to the single wire to the VTX
       SmartAudio/Tramp pad
-- **License:** AGPL-3.0
+- **License:** GPL-3.0-or-later
 - **Language/toolchain:** C/Arduino via PlatformIO
 
 ## Success Criteria
