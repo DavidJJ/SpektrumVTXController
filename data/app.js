@@ -473,6 +473,23 @@ async function saveConfig() {
   }
 }
 
+function updateExportWarning() {
+  document.getElementById('exportWifiWarn').classList.toggle('hidden',
+    !document.getElementById('exportWifi').checked);
+}
+
+// The server sends Content-Disposition: attachment, so the browser saves the
+// file and stays on this page
+function exportConfig() {
+  var wifi = document.getElementById('exportWifi').checked ? '1' : '0';
+  var a = document.createElement('a');
+  a.href = '/api/export?wifi=' + wifi;
+  a.download = 'spektrum-vtx-config.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 function renderBandGroups() {
   var container = document.getElementById('freqBands');
   var html = '';

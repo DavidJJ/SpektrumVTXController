@@ -691,6 +691,19 @@ body {
   margin-bottom: 8px;
 }
 
+/* ── Backup / export ── */
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--white);
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+.check-row input { accent-color: var(--accent); width: 16px; height: 16px; }
+.export-btn { margin-top: 12px; }
+
 /* ── Spektrum → VTX Power Mapping (4-column table) ── */
 .pmap-header-row {
   display: flex;

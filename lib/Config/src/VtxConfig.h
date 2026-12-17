@@ -35,6 +35,15 @@ struct VtxConfig {
     bool toJson(JsonDocument& doc) const;
     bool fromJson(const JsonDocument& doc);
 
+    // Bumped when the exported file format changes, so an import can tell
+    // an older file apart
+    static constexpr uint8_t EXPORT_VERSION = 1;
+
+    // The config as a file for the user to keep: toJson() plus "version".
+    // Without includeWifi the Wi-Fi fields are left out, so the file holds no
+    // passwords and loading it elsewhere keeps that unit's network setup
+    bool toExportJson(JsonDocument& doc, bool includeWifi) const;
+
     // mW for a power level, read from its label: "25", "100mW", "1W", "0.5W".
     // 0 for "Off", a blank label, or an out-of-range level
     uint16_t powerMw(uint8_t level) const;

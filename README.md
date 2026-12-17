@@ -106,6 +106,9 @@ Open `http://<device-ip>/` in a browser.
 - **Wi-Fi Credentials** — update SSID and password
 - **Frequency Table** — edit the full 5×8 MHz table; rows are bands (Fatshark / Race / E / B / A), columns are channels
   1–8
+- **Backup** (CONFIG tab) — **Export Config** downloads the saved config as `spektrum-vtx-config.json`. Wi-Fi
+  settings (including passwords, in plain text) are left out unless you tick **Include Wi-Fi settings**. The same
+  file is available from `GET /api/export` (add `?wifi=1` for the Wi-Fi fields)
 
 Clicking **Save & Restart** writes the config to flash and reboots the device.
 

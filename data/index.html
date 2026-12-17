@@ -234,6 +234,20 @@
         <div id="powerMapRows"></div>
       </div>
 
+      <div class="card">
+        <div class="section-label">BACKUP</div>
+        <p class="config-hint">Download the saved config as a JSON file, to keep before reflashing or to copy to another controller. Unsaved changes are not included.</p>
+        <label class="check-row">
+          <input type="checkbox" id="exportWifi" onchange="updateExportWarning()">
+          <span>Include Wi-Fi settings</span>
+        </label>
+        <div class="hint-row hidden" id="exportWifiWarn">
+          <span class="hint-icon">⚠</span>
+          <span class="hint-text">The file will contain your Wi-Fi passwords in plain text.</span>
+        </div>
+        <button class="btn-secondary export-btn" onclick="exportConfig()">⬇ Export Config</button>
+      </div>
+
       <div class="config-save-bar">
         <button class="btn-primary" onclick="saveConfig()">💾 Save Config</button>
         <div class="status-msg" id="configMsg"></div>

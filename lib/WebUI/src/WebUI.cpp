@@ -84,6 +84,23 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
         req->send(200, "application/json", body);
     });
 
+    // ── GET /api/export[?wifi=1] — config as a downloadable file ─────
+    // Not under /api/config: a route also matches every "<uri>/…" path, so
+    // GET /api/config would answer /api/config/export first.
+    // Wi-Fi fields are filtered here, so a default export never sends them.
+    server.on("/api/export", HTTP_GET, [cfg](AsyncWebServerRequest* req) {
+        const bool includeWifi = req->hasParam("wifi") &&
+                                 req->getParam("wifi")->value() == "1";
+        JsonDocument doc;
+        cfg->toExportJson(doc, includeWifi);
+        String body;
+        serializeJsonPretty(doc, body);
+        AsyncWebServerResponse* res = req->beginResponse(200, "application/json", body);
+        res->addHeader("Content-Disposition",
+                       "attachment; filename=\"spektrum-vtx-config.json\"");
+        req->send(res);
+    });
+
     // ── POST /api/config — saves all non-VTX settings ────────────────
     // Caller sets "restart":true when WiFi settings changed. A protocol
     // change restarts too: the driver is only chosen at boot.

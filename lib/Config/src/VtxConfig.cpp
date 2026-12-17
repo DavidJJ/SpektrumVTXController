@@ -129,6 +129,18 @@ bool VtxConfig::fromJson(const JsonDocument& doc) {
     return true;
 }
 
+bool VtxConfig::toExportJson(JsonDocument& doc, bool includeWifi) const {
+    doc["version"] = EXPORT_VERSION;
+    if (!toJson(doc)) return false;
+    if (!includeWifi) {
+        static const char* const WIFI_KEYS[] = {
+            "wifiMode", "wifiSsid", "wifiPass", "apSsid", "apPass", "apChannel",
+        };
+        for (const char* key : WIFI_KEYS) doc.remove(key);
+    }
+    return true;
+}
+
 uint16_t VtxConfig::powerMw(uint8_t level) const {
     if (level >= VTX_POWER_LEVELS) return 0;
     const char* c = vtxPowerMap[level].outputLabel;
