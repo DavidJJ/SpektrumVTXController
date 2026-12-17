@@ -227,6 +227,66 @@ void test_power_mw_units() {
     }
 }
 
+static const char* const WIFI_KEYS[] = {
+    "wifiMode", "wifiSsid", "wifiPass", "apSsid", "apPass", "apChannel",
+};
+
+static VtxConfig configWithWifi() {
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    strcpy(cfg.wifiMode, "client");
+    strcpy(cfg.wifiSsid, "HomeNet");
+    strcpy(cfg.wifiPass, "secret123");
+    strcpy(cfg.apPass,   "appass99");
+    return cfg;
+}
+
+void test_export_without_wifi_omits_wifi_keys() {
+    const VtxConfig cfg = configWithWifi();
+    JsonDocument doc;
+    TEST_ASSERT_TRUE(cfg.toExportJson(doc, false));
+    for (const char* key : WIFI_KEYS) {
+        TEST_ASSERT_TRUE_MESSAGE(doc[key].isNull(), key);
+    }
+    TEST_ASSERT_TRUE(doc["freqTable"].is<JsonArray>());
+    TEST_ASSERT_TRUE(doc["vtxPowerMap"].is<JsonArray>());
+    TEST_ASSERT_EQUAL_STRING("smartaudio", doc["protocol"]);
+}
+
+void test_export_with_wifi_includes_wifi_keys() {
+    const VtxConfig cfg = configWithWifi();
+    JsonDocument doc;
+    TEST_ASSERT_TRUE(cfg.toExportJson(doc, true));
+    for (const char* key : WIFI_KEYS) {
+        TEST_ASSERT_FALSE_MESSAGE(doc[key].isNull(), key);
+    }
+    TEST_ASSERT_EQUAL_STRING("secret123", doc["wifiPass"]);
+}
+
+void test_export_has_version() {
+    const VtxConfig cfg = configWithWifi();
+    JsonDocument doc;
+    cfg.toExportJson(doc, false);
+    TEST_ASSERT_EQUAL_UINT8(VtxConfig::EXPORT_VERSION, doc["version"].as<uint8_t>());
+}
+
+void test_export_without_wifi_keeps_target_wifi_on_load() {
+    // A file exported without Wi-Fi must not touch the network setup of the
+    // controller it is loaded onto
+    const VtxConfig source = configWithWifi();
+    JsonDocument doc;
+    source.toExportJson(doc, false);
+
+    VtxConfig target;
+    target.loadDefaults();
+    strcpy(target.wifiSsid, "OtherNet");
+    strcpy(target.wifiPass, "otherpass");
+    target.fromJson(doc);
+    TEST_ASSERT_EQUAL_STRING("OtherNet",  target.wifiSsid);
+    TEST_ASSERT_EQUAL_STRING("otherpass", target.wifiPass);
+    TEST_ASSERT_EQUAL_STRING("ap",        target.wifiMode);
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_default_config_band_in_range);
@@ -245,5 +305,9 @@ int main(int argc, char **argv) {
     RUN_TEST(test_fromJson_freq_table_range);
     RUN_TEST(test_power_mw_from_label);
     RUN_TEST(test_power_mw_units);
+    RUN_TEST(test_export_without_wifi_omits_wifi_keys);
+    RUN_TEST(test_export_with_wifi_includes_wifi_keys);
+    RUN_TEST(test_export_has_version);
+    RUN_TEST(test_export_without_wifi_keeps_target_wifi_on_load);
     return UNITY_END();
 }
