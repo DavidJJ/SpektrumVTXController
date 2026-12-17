@@ -81,6 +81,7 @@ bool IrcTramp::parseResponse(TrampSettings& ts) {
         size_t n = 0;
         while (n < TRAMP_FRAME_LEN && millis() < deadline) {
             if (trampSerial.available()) buf[n++] = trampSerial.read();
+            else delay(1); // yield; the UART driver buffers bytes meanwhile
         }
         if (n < TRAMP_FRAME_LEN) {
             log_i("[Tramp] parseResponse: timeout (attempt %d, %u bytes)", attempt, (unsigned)n);

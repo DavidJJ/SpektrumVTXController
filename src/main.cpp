@@ -157,13 +157,10 @@ void loop() {
         ESP.restart();
     }
 
+    // The SRXL2 task answers the receiver on its own; loop() only picks up
+    // VTX commands and publishes the values it reports in telemetry
     VtxPacket pkt{};
-    const bool gotVtx = srxl2.poll(&pkt);
-    if (srxl2.telemPending()) {
-        srxl2.sendTelemetry(state.srxlBand, state.srxlChannel,
-                            state.pitMode ? 1 : 0, state.powerLevel,
-                            config.powerMw(state.powerLevel));
-    }
+    const bool gotVtx = srxl2.takeVtxCommand(pkt);
     // The receiver repeats the same VTX frame continuously. Only a *change*
     // from the transmitter is a new request; acting on every repeat would
     // undo a web-UI change within milliseconds.
@@ -209,6 +206,14 @@ void loop() {
     const uint32_t now = millis();
     vtxCtl.tick(now);
     updateVtxState(now);
+    VtxTelemetry telem;
+    telem.band    = state.srxlBand;
+    telem.channel = state.srxlChannel;
+    telem.pit     = state.pitMode ? 1 : 0;
+    telem.power   = state.powerLevel;
+    telem.powerMw = config.powerMw(state.powerLevel);
+    srxl2.setTelemetry(telem);
+    srxl2.printDebug();
 
     const bool btnState = (digitalRead(PIN_BUTTON) == HIGH);
     if (btnState != lastBtnState && (now - lastBtnChange) > BUTTON_DEBOUNCE_MS) {
