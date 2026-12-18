@@ -234,11 +234,12 @@ function updateChips() {
     !entry ? '?' : (entry.outputLabel || 'value ' + entry.outputValue);
 }
 
-async function postConfig() {
+// `extra` adds request-only fields, e.g. {restart: true}
+async function postConfig(extra) {
   return fetch('/api/config', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({
+    body: JSON.stringify(Object.assign({
       band:       cfg.band,
       channel:    cfg.channel,
       powerLevel: cfg.powerLevel,
@@ -251,7 +252,7 @@ async function postConfig() {
       protocol:   cfg.protocol,
       freqTable:   cfg.freqTable,
       vtxPowerMap: cfg.vtxPowerMap,
-    }),
+    }, extra || {})),
   });
 }
 
@@ -646,17 +647,25 @@ function confirmDelete() {
   deleteTarget = null;
 }
 
-// ── JSON Upload ───────────────────────────────────────────────────
-function uploadJson() {
+// ── File Imports ──────────────────────────────────────────────────
+// Two imports share one hidden file input:
+//   'vtxctlr'    — this controller's own export (Backup card), a full restore
+//   'betaflight' — a Betaflight VTX table file (Frequency Table card), which
+//                  only fills the frequency table and the power map
+// Each one recognises the other's file and points the user to it, instead
+// of half-loading it.
+var importKind = null;
+
+function importFile(kind) {
+  importKind = kind;
   document.getElementById('jsonUpload').click();
 }
 
-// Accepts this app's {"freqTable": 5x8} export, or a Betaflight VTX table
-// file ({"vtx_table": {"bands_list": [...]}}), whose bands are matched to
-// Spektrum's F, R, E, B, A by letter.
 function handleJsonUpload(event) {
   var file = event.target.files[0];
-  if (!file) return;
+  var kind = importKind;
+  event.target.value = '';
+  if (!file || !kind) return;
   var msg = document.getElementById('configMsg');
   var reader = new FileReader();
   reader.onload = function(e) {
@@ -667,21 +676,144 @@ function handleJsonUpload(event) {
       showMsg(msg, 'err', 'Not a JSON file.');
       return;
     }
-    var result = data && data.vtx_table ? importBetaflightTable(data.vtx_table)
-               : data && data.freqTable ? importFreqTable(data.freqTable)
-               : {error: 'Unrecognised file: expected "freqTable" or a Betaflight VTX table.'};
-    if (result.error) {
-      showMsg(msg, 'err', result.error);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      showMsg(msg, 'err', 'Unrecognised file.');
       return;
     }
-    cfg.freqTable = result.table;
-    renderBandGroups();
-    renderState(lastState);
-    postConfig().catch(function(){});
-    showMsg(msg, 'ok', result.note);
+    if (kind === 'betaflight') applyBetaflightImport(data, msg);
+    else                       applyVtxctlrImport(data, msg);
   };
   reader.readAsText(file);
-  event.target.value = '';
+}
+
+function isVtxctlrFile(data) {
+  return typeof data.version === 'number' && !!(data.freqTable || data.vtxPowerMap);
+}
+
+function applyBetaflightImport(data, msg) {
+  if (!data.vtx_table) {
+    showMsg(msg, 'err', isVtxctlrFile(data)
+      ? 'This is a VTXCTLR config. Use Import VTXCTLR Config under Backup.'
+      : 'Not a Betaflight VTX table: no "vtx_table".');
+    return;
+  }
+  var result = importBetaflightTable(data.vtx_table);
+  if (result.error) {
+    showMsg(msg, 'err', result.error);
+    return;
+  }
+  cfg.freqTable = result.table;
+  if (result.powerMap) cfg.vtxPowerMap = result.powerMap;
+  renderBandGroups();
+  renderPowerMap();
+  updateChips();
+  renderState(lastState);
+  postConfig().catch(function(){});
+  // Long enough to read the bands and the power mapping it chose
+  showMsg(msg, 'ok', result.note, 30000);
+}
+
+// Restores a file from Export Config. Every field is optional, as on the
+// device (VtxConfig::fromJson), so a file exported without Wi-Fi keeps this
+// unit's network setup. All fields are checked before anything is applied.
+var WIFI_KEYS = ['wifiMode', 'wifiSsid', 'wifiPass', 'apSsid', 'apPass', 'apChannel'];
+var EXPORT_VERSION = 1;  // firmware VtxConfig::EXPORT_VERSION
+
+async function applyVtxctlrImport(data, msg) {
+  var parsed = parseVtxctlrConfig(data);
+  if (parsed.error) {
+    showMsg(msg, 'err', parsed.error);
+    return;
+  }
+  var next = parsed.config;
+  var wifiChanged = WIFI_KEYS.some(function(k) {
+    return k in next && next[k] !== cfg[k];
+  });
+  var protocolChanged = 'protocol' in next && next.protocol !== cfg.protocol;
+  Object.keys(next).forEach(function(k) { cfg[k] = next[k]; });
+  renderAll();
+  renderState(lastState);
+
+  var note = 'Restored ' + parsed.restored.join(', ') + '.';
+  if (parsed.skipped.length) note += ' Skipped (invalid): ' + parsed.skipped.join(', ') + '.';
+  try {
+    // A protocol change restarts on its own; Wi-Fi needs asking for
+    var res = await postConfig(wifiChanged ? {restart: true} : null);
+    if (!res.ok) {
+      showMsg(msg, 'err', 'Error: ' + await errorText(res));
+      return;
+    }
+    var body = await res.json();
+    if (body.restart) {
+      note += ' The controller is restarting to apply the '
+        + (protocolChanged && wifiChanged ? 'protocol and Wi-Fi settings'
+           : protocolChanged ? 'protocol' : 'Wi-Fi settings') + '…';
+    }
+    showMsg(msg, 'ok', note, 30000);
+  } catch (err) {
+    showMsg(msg, 'err', 'Network error');
+  }
+}
+
+// Returns {config, restored, skipped} with only the valid fields, or {error}.
+function parseVtxctlrConfig(data) {
+  if (data.vtx_table) {
+    return {error: 'This is a Betaflight VTX table. Use Import Betaflight VTX Table under Frequency Table.'};
+  }
+  if (!isVtxctlrFile(data)) {
+    return {error: 'Not a VTXCTLR config: expected "version" and "freqTable" from Export Config.'};
+  }
+  if (data.version > EXPORT_VERSION) {
+    return {error: 'This file is format version ' + data.version + '; this firmware reads up to '
+      + EXPORT_VERSION + '. Update the firmware first.'};
+  }
+  var config = {}, restored = [], skipped = [];
+  function take(key, ok, label) {
+    if (!(key in data)) return;
+    if (ok(data[key])) { config[key] = data[key]; if (label) restored.push(label); }
+    else skipped.push(key);
+  }
+  function isInt(v, lo, hi) { return Number.isInteger(v) && v >= lo && v <= hi; }
+  function isStr(v, max) { return typeof v === 'string' && v.length <= max; }
+
+  if ('freqTable' in data) {
+    var ft = importFreqTable(data.freqTable);
+    if (ft.error) return {error: 'Frequency table: ' + ft.error};
+    config.freqTable = ft.table;
+    restored.push('frequency table');
+  }
+  if ('vtxPowerMap' in data) {
+    var pm = data.vtxPowerMap;
+    var pmOk = Array.isArray(pm) && pm.length === SPEKTRUM_POWER.length && pm.every(function(e) {
+      return e && isInt(e.outputValue, 0, 9999) && isStr(e.outputLabel, 12);
+    });
+    if (!pmOk) return {error: 'Power map must have ' + SPEKTRUM_POWER.length
+      + ' entries, each a value 0–9999 and a label up to 12 characters.'};
+    config.vtxPowerMap = pm.map(function(e) {
+      return {outputValue: e.outputValue, outputLabel: e.outputLabel};
+    });
+    restored.push('power map');
+  }
+  var protocols = Array.prototype.map.call(
+    document.getElementById('vtxProtocol').options, function(o) { return o.value; });
+  take('protocol', function(v) { return protocols.indexOf(v) >= 0; }, 'protocol');
+  take('band',       function(v) { return isInt(v, 0, BAND.length - 1); });
+  take('channel',    function(v) { return isInt(v, 0, 7); });
+  take('powerLevel', function(v) { return isInt(v, 0, SPEKTRUM_POWER.length - 1); });
+  if ('band' in config || 'channel' in config || 'powerLevel' in config) {
+    restored.push('band/channel/power');
+  }
+  take('wifiMode',  function(v) { return v === 'ap' || v === 'client'; });
+  take('wifiSsid',  function(v) { return isStr(v, 32); });
+  take('wifiPass',  function(v) { return isStr(v, 63); });
+  take('apSsid',    function(v) { return isStr(v, 32); });
+  take('apPass',    function(v) {
+    return typeof v === 'string' && (v.length === 0 || (v.length >= 8 && v.length <= 63));
+  });
+  take('apChannel', function(v) { return isInt(v, 1, 13); });
+  if (WIFI_KEYS.some(function(k) { return k in config; })) restored.push('Wi-Fi settings');
+  if (!restored.length) return {error: 'Nothing to restore in this file.'};
+  return {config: config, restored: restored, skipped: skipped};
 }
 
 function validFreq(f) {
@@ -721,13 +853,66 @@ function importBetaflightTable(vt) {
   if (!used.length) return {error: 'No bands in the file match F, R, E, B or A.'};
   var note = 'Imported bands ' + used.join(', ') + '.';
   if (skipped.length) note += ' Skipped: ' + skipped.join(', ') + '.';
-  if (Array.isArray(vt.powerlevels_list) && vt.powerlevels_list.length) {
-    // Power can't be mapped automatically: Spektrum has its own 7 levels
-    note += ' Betaflight power values ' + vt.powerlevels_list.map(function(p) {
-      return p.value + ' (' + String(p.label).trim() + ')';
-    }).join(', ') + ': enter these in the power map.';
+  var result = {table: table, note: note};
+  var power = mapBetaflightPower(vt.powerlevels_list, cfg.vtxPowerMap);
+  if (power) {
+    result.powerMap = power.map;
+    result.note += ' ' + power.note;
   }
-  return {table: table, note: note};
+  return result;
+}
+
+// Top of each Spektrum power range in mW, indexed like SPEKTRUM_POWER.
+// Off (0) and Manual (7) are not ranges, so an import leaves them alone.
+var SPEKTRUM_POWER_MAX_MW = [null, 14, 25, 99, 299, 600, Infinity, null];
+
+// Best guess from a Betaflight powerlevels_list to Spektrum's levels 1-6.
+// The label is taken as the mW figure, since `value` is whatever the VTX
+// protocol wants (an index for SmartAudio 1/2, dBm for 2.1, mW for Tramp);
+// a label that isn't a number falls back to the value. Each Spektrum level
+// gets the strongest Betaflight level that stays within its range, or the
+// weakest one if every level is above it, so the guess never overshoots
+// except where the VTX has nothing lower. Returns null when nothing usable.
+function mapBetaflightPower(list, current) {
+  if (!Array.isArray(list)) return null;
+  var levels = [];
+  list.forEach(function(p) {
+    if (!p || typeof p.value !== 'number' || p.value < 0 || p.value > 9999) return;
+    var label = String(p.label == null ? '' : p.label).trim().slice(0, 12);
+    var mw = parseFloat(label);
+    if (!(mw > 0)) mw = p.value;
+    if (!(mw > 0)) return;
+    levels.push({value: Math.round(p.value), label: label || String(p.value), mw: mw});
+  });
+  if (!levels.length) return null;
+  levels.sort(function(a, b) { return a.mw - b.mw; });
+
+  var map = [];
+  for (var i = 0; i < SPEKTRUM_POWER.length; i++) {
+    var cur = current && current[i];
+    map.push(cur ? {outputValue: cur.outputValue, outputLabel: cur.outputLabel}
+                 : {outputValue: 0, outputLabel: ''});
+  }
+  var groups = [];  // runs of Spektrum levels sharing one Betaflight level
+  for (var lvl = 1; lvl <= 6; lvl++) {
+    var pick = levels[0];
+    levels.forEach(function(l) { if (l.mw <= SPEKTRUM_POWER_MAX_MW[lvl]) pick = l; });
+    map[lvl] = {outputValue: pick.value, outputLabel: pick.label};
+    var last = groups[groups.length - 1];
+    if (last && last.pick === pick) last.to = lvl;
+    else groups.push({from: lvl, to: lvl, pick: pick});
+  }
+  var unused = levels.filter(function(l) {
+    return !groups.some(function(g) { return g.pick === l; });
+  });
+  var note = 'Power map: ' + groups.map(function(g) {
+    return (g.from === g.to ? g.from : g.from + '–' + g.to) + ' → ' + g.pick.label
+      + (g.pick.label === String(g.pick.value) ? '' : ' (' + g.pick.value + ')');
+  }).join(', ') + '.';
+  if (unused.length) {
+    note += ' Not used: ' + unused.map(function(l) { return l.label; }).join(', ') + '.';
+  }
+  return {map: map, note: note + ' Check it below.'};
 }
 
 // ── Modals ────────────────────────────────────────────────────────
@@ -747,11 +932,11 @@ async function errorText(res) {
   return 'HTTP ' + res.status;
 }
 
-function showMsg(el, type, text) {
+function showMsg(el, type, text, holdMs) {
   el.className = 'status-msg ' + type;
   el.textContent = text;
   clearTimeout(el._hideTimer);
-  el._hideTimer = setTimeout(function() { el.className = 'status-msg'; }, 6000);
+  el._hideTimer = setTimeout(function() { el.className = 'status-msg'; }, holdMs || 6000);
 }
 
 function esc(s) {
