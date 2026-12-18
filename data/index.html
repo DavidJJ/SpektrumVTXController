@@ -216,7 +216,7 @@
       <div class="card">
         <div class="card-header-row">
           <div class="section-label">FREQUENCY TABLE</div>
-          <button class="btn-ghost" onclick="uploadJson()">⬆ Upload JSON</button>
+          <button class="btn-ghost" onclick="importFile('betaflight')">⬆ Import Betaflight VTX Table</button>
         </div>
         <p class="config-hint">Spektrum defines 5 fixed bands × 8 channels. Set the frequency your VTX should tune to for each slot.</p>
         <div id="freqBands"></div>
@@ -236,7 +236,7 @@
 
       <div class="card">
         <div class="section-label">BACKUP</div>
-        <p class="config-hint">Download the saved config as a JSON file, to keep before reflashing or to copy to another controller. Unsaved changes are not included.</p>
+        <p class="config-hint">Download the saved config as a JSON file, to keep before reflashing or to copy to another controller. Unsaved changes are not included. Importing a file restores everything in it; Wi-Fi settings are only changed if the file includes them.</p>
         <label class="check-row">
           <input type="checkbox" id="exportWifi" onchange="updateExportWarning()">
           <span>Include Wi-Fi settings</span>
@@ -246,6 +246,7 @@
           <span class="hint-text">The file will contain your Wi-Fi passwords in plain text.</span>
         </div>
         <button class="btn-secondary export-btn" onclick="exportConfig()">⬇ Export Config</button>
+        <button class="btn-secondary export-btn" onclick="importFile('vtxctlr')">⬆ Import VTXCTLR Config</button>
       </div>
 
       <div class="config-save-bar">
