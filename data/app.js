@@ -675,10 +675,14 @@ function handleJsonUpload(event) {
       return;
     }
     cfg.freqTable = result.table;
+    if (result.powerMap) cfg.vtxPowerMap = result.powerMap;
     renderBandGroups();
+    renderPowerMap();
+    updateChips();
     renderState(lastState);
     postConfig().catch(function(){});
-    showMsg(msg, 'ok', result.note);
+    // Long enough to read the bands and the power mapping it chose
+    showMsg(msg, 'ok', result.note, 30000);
   };
   reader.readAsText(file);
   event.target.value = '';
@@ -721,13 +725,66 @@ function importBetaflightTable(vt) {
   if (!used.length) return {error: 'No bands in the file match F, R, E, B or A.'};
   var note = 'Imported bands ' + used.join(', ') + '.';
   if (skipped.length) note += ' Skipped: ' + skipped.join(', ') + '.';
-  if (Array.isArray(vt.powerlevels_list) && vt.powerlevels_list.length) {
-    // Power can't be mapped automatically: Spektrum has its own 7 levels
-    note += ' Betaflight power values ' + vt.powerlevels_list.map(function(p) {
-      return p.value + ' (' + String(p.label).trim() + ')';
-    }).join(', ') + ': enter these in the power map.';
+  var result = {table: table, note: note};
+  var power = mapBetaflightPower(vt.powerlevels_list, cfg.vtxPowerMap);
+  if (power) {
+    result.powerMap = power.map;
+    result.note += ' ' + power.note;
   }
-  return {table: table, note: note};
+  return result;
+}
+
+// Top of each Spektrum power range in mW, indexed like SPEKTRUM_POWER.
+// Off (0) and Manual (7) are not ranges, so an import leaves them alone.
+var SPEKTRUM_POWER_MAX_MW = [null, 14, 25, 99, 299, 600, Infinity, null];
+
+// Best guess from a Betaflight powerlevels_list to Spektrum's levels 1-6.
+// The label is taken as the mW figure, since `value` is whatever the VTX
+// protocol wants (an index for SmartAudio 1/2, dBm for 2.1, mW for Tramp);
+// a label that isn't a number falls back to the value. Each Spektrum level
+// gets the strongest Betaflight level that stays within its range, or the
+// weakest one if every level is above it, so the guess never overshoots
+// except where the VTX has nothing lower. Returns null when nothing usable.
+function mapBetaflightPower(list, current) {
+  if (!Array.isArray(list)) return null;
+  var levels = [];
+  list.forEach(function(p) {
+    if (!p || typeof p.value !== 'number' || p.value < 0 || p.value > 9999) return;
+    var label = String(p.label == null ? '' : p.label).trim().slice(0, 12);
+    var mw = parseFloat(label);
+    if (!(mw > 0)) mw = p.value;
+    if (!(mw > 0)) return;
+    levels.push({value: Math.round(p.value), label: label || String(p.value), mw: mw});
+  });
+  if (!levels.length) return null;
+  levels.sort(function(a, b) { return a.mw - b.mw; });
+
+  var map = [];
+  for (var i = 0; i < SPEKTRUM_POWER.length; i++) {
+    var cur = current && current[i];
+    map.push(cur ? {outputValue: cur.outputValue, outputLabel: cur.outputLabel}
+                 : {outputValue: 0, outputLabel: ''});
+  }
+  var groups = [];  // runs of Spektrum levels sharing one Betaflight level
+  for (var lvl = 1; lvl <= 6; lvl++) {
+    var pick = levels[0];
+    levels.forEach(function(l) { if (l.mw <= SPEKTRUM_POWER_MAX_MW[lvl]) pick = l; });
+    map[lvl] = {outputValue: pick.value, outputLabel: pick.label};
+    var last = groups[groups.length - 1];
+    if (last && last.pick === pick) last.to = lvl;
+    else groups.push({from: lvl, to: lvl, pick: pick});
+  }
+  var unused = levels.filter(function(l) {
+    return !groups.some(function(g) { return g.pick === l; });
+  });
+  var note = 'Power map: ' + groups.map(function(g) {
+    return (g.from === g.to ? g.from : g.from + '–' + g.to) + ' → ' + g.pick.label
+      + (g.pick.label === String(g.pick.value) ? '' : ' (' + g.pick.value + ')');
+  }).join(', ') + '.';
+  if (unused.length) {
+    note += ' Not used: ' + unused.map(function(l) { return l.label; }).join(', ') + '.';
+  }
+  return {map: map, note: note + ' Check it below.'};
 }
 
 // ── Modals ────────────────────────────────────────────────────────
@@ -747,11 +804,11 @@ async function errorText(res) {
   return 'HTTP ' + res.status;
 }
 
-function showMsg(el, type, text) {
+function showMsg(el, type, text, holdMs) {
   el.className = 'status-msg ' + type;
   el.textContent = text;
   clearTimeout(el._hideTimer);
-  el._hideTimer = setTimeout(function() { el.className = 'status-msg'; }, 6000);
+  el._hideTimer = setTimeout(function() { el.className = 'status-msg'; }, holdMs || 6000);
 }
 
 function esc(s) {
