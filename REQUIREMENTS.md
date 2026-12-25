@@ -2,31 +2,37 @@
 
 ## Purpose
 
-Translate Spektrum SRXL2 VTX control signals into industry-standard VTX control protocols (SmartAudio, IRC Tramp, MSP),
-enabling Spektrum RC system users to control analog and digital video transmitters without proprietary hardware.
+Translate Spektrum VTX control signals (SRXL2, or a Spektrum satellite / SRXL v1 data wire) into industry-standard VTX
+control protocols (SmartAudio, IRC Tramp, and later MSP), so Spektrum RC system users can control analog and digital
+video transmitters without proprietary hardware.
 
 ## Users
 
-Personal use by the author; released as open-source (AGPL-3.0) so the broader FPV community can build their own units.
-The builder and flasher is assumed to be technically capable (can wire a board, flash firmware, connect to a web UI).
+Personal use by the author; released as open source (GPL-3.0-or-later) so the broader FPV community can build their own
+units. The builder and flasher is assumed to be technically capable (can wire a board, flash firmware, connect to a web
+UI).
 
 ## Must Do (MVP)
 
 - Receive SRXL2 VTX control frames from a Spektrum receiver via UART (GPIO0 RX / GPIO1 TX, half-duplex)
 - Receive VTX control from a Spektrum DSM2/DSMX satellite (or SRXL v1 receiver) data wire on the same pins, listen only
-- Translate and output SmartAudio commands to a connected VTX via a second UART (GPIO3 TX / GPIO4 RX, half-duplex)
-- Display current channel, band, power level, and VTX link status on the 72×40 OLED
-- Serve a Wi-Fi web interface for:
+- Select the receiver type (Auto, SRXL2, Satellite) in the web UI; Auto detects it from the traffic on the wire
+- Translate and send commands to a connected VTX via a second UART (GPIO3 TX / GPIO4 RX, half-duplex), using the
+  protocol selected in the web UI: SmartAudio or IRC Tramp
+- Display current band, channel, frequency, power level, VTX link status and receiver link status on the 72×40 OLED
+- Serve a Wi-Fi web interface (access point, or client on an existing network) for:
     - Configuring the full VTX channel frequency table
+    - Mapping Spektrum power levels to VTX power values
+    - Selecting the VTX protocol and the receiver type
     - Setting Wi-Fi credentials
-    - Setting the current channel, band, and power level
+    - Setting the current band, channel, and power level
+    - Exporting the configuration to a file and importing it, or importing a Betaflight VTX table
 - Persist all configuration across power cycles
 
 ## Planned (Post-MVP)
 
-- IRC Tramp output protocol support
-- MSP output protocol for HDZero and other digital VTX systems
-- OpenVTX output protocol support
+- MSP output protocol for HDZero and other digital VTX systems (placeholder driver exists)
+- OpenVTX output protocol support (placeholder driver exists)
 
 ## Out of Scope
 
@@ -38,24 +44,28 @@ The builder and flasher is assumed to be technically capable (can wire a board, 
 ## Constraints
 
 - **Hardware:** ESP32-C3 "supermini" board with 0.42" SSD1306 OLED (AliExpress)
-    - OLED: 72×40, I2C, SDA=GPIO5, SCL=GPIO6, address 0x3C; framebuffer origin offset (28, 24)
+    - OLED: 72×40, I2C, SDA=GPIO5, SCL=GPIO6, address 0x3C; the panel sits at offset (28, 24) in the controller's
+      framebuffer (the U8g2 `72X40_ER` driver handles this)
     - LED: GPIO8, active low
     - Boot button: GPIO9, active low, pulled high externally
-    - Wi-Fi TX power must be reduced from default (~21 dBm) to ~13 dBm for stable connections
+    - Wi-Fi TX power must be reduced from the default (~21 dBm) to ~13 dBm for stable connections
     - GPIOs 11–17 reserved for internal SPI flash; not available for application use
-    - Strapping pins GPIO0 and GPIO2: usable but avoid signals that could be pulled low at boot
+    - Strapping pins GPIO2, GPIO8 and GPIO9: usable, but must not be held at the wrong level at reset (GPIO8 must be
+      high for the bootloader to start from the boot button)
 - **Pin assignments:**
-    - SRXL2: GPIO1 TX + GPIO0 RX (UART0, 115200 baud), both tied to the single SRXL2 wire
+    - SRXL2 / satellite: GPIO1 TX + GPIO0 RX (UART0, 115200 baud), both tied to the single receiver wire
     - VTX output: GPIO3 TX + GPIO4 RX (UART1, baud varies by protocol), both tied to the single wire to the VTX
       SmartAudio/Tramp pad
+    - USB Serial/JTAG (USB CDC on boot) carries the serial log, leaving UART0 free for the receiver
 - **License:** GPL-3.0-or-later
-- **Language/toolchain:** C/Arduino via PlatformIO
+- **Language/toolchain:** C++ (Arduino framework) via PlatformIO
 
 ## Success Criteria
 
-- Changing the VTX channel from a Spektrum transmitter updates the VTX via SmartAudio with no manual intervention
-- OLED accurately reflects the current channel/band/power and flags VTX communication loss
-- Web UI correctly persists channel table and Wi-Fi credentials across power cycles
+- Changing the VTX channel or power from a Spektrum transmitter updates the VTX via SmartAudio or IRC Tramp with no
+  manual intervention, from either an SRXL2 receiver or a satellite
+- OLED accurately reflects the current band/channel/power and flags VTX and receiver communication loss
+- Web UI settings (channel table, power map, protocol, receiver type, Wi-Fi credentials) persist across power cycles
 - Project is buildable and flashable by a technically capable third party following the README
 
 ## Tech Stack
@@ -68,30 +78,33 @@ The builder and flasher is assumed to be technically capable (can wire a board, 
 
 ### Software
 
-- Language: C/Arduino
+- Language: C++ (Arduino framework)
 - Build system: PlatformIO
-- Key libraries: U8g2 (OLED), ESPAsyncWebServer + LittleFS (web UI + config persistence), Arduino-ESP32 UART/Wi-Fi
+- Key libraries: U8g2 (OLED), ESPAsyncWebServer + AsyncTCP (web UI), ArduinoJson (config format), LittleFS (web UI
+  files and the config file), Arduino-ESP32 UART/Wi-Fi
+- Unit tests: Unity in PlatformIO's `native` environment (host, no hardware)
 
 ### Environment & Toolchain
 
-- Target: bare-metal / FreeRTOS via ESP-IDF (Arduino framework wraps this)
-- Build and flash via PlatformIO CLI: `platformio run --target upload`
-- USB Serial/JTAG used for flashing; boot button (GPIO9) used to enter bootloader if needed
+- Target: FreeRTOS via ESP-IDF (the Arduino framework wraps this)
+- Build and flash via PlatformIO CLI: `platformio run --target upload`; web UI files via `--target uploadfs`
+- USB Serial/JTAG used for flashing; boot button (GPIO9) used to enter the bootloader if needed
 
 ### Protocols
 
-| Protocol            | Direction | Physical layer                       | Baud         |
-|---------------------|-----------|--------------------------------------|--------------|
-| SRXL2               | In        | Half-duplex single-wire UART (GPIO0/1) | 115200       |
-| Spektrum satellite  | In        | Same wire, receive only                | 115200       |
-| SmartAudio          | Out       | Half-duplex single-wire UART (GPIO3/4) | 4800         |
-| IRC Tramp           | Out       | Half-duplex single-wire UART (GPIO3/4) | 9600         |
-| MSP (planned)       | Out       | Half-duplex single-wire UART (GPIO3/4) | configurable |
+| Protocol           | Direction | Physical layer                         | Baud / format |
+|--------------------|-----------|----------------------------------------|---------------|
+| SRXL2              | In        | Half-duplex single-wire UART (GPIO0/1) | 115200 8N1    |
+| Spektrum satellite | In        | Same wire, receive only                | 115200 8N1    |
+| SmartAudio         | Out       | Half-duplex single-wire UART (GPIO3/4) | 4800 8N2      |
+| IRC Tramp          | Out       | Half-duplex single-wire UART (GPIO3/4) | 9600 8N1      |
+| MSP (planned)      | Out       | Half-duplex single-wire UART (GPIO3/4) | configurable  |
 
 - SRXL2 spec: https://github.com/spektrumrc/srxl2
-- Satellite: `Documentation/RawDocs/Spektrum/Remote Receiver Interfacing.pdf`; VTX words per Betaflight `spektrum_vtx_control.h` (see issue #14)
+- Satellite: `Documentation/RawDocs/Spektrum/Remote Receiver Interfacing.pdf`; VTX words per Betaflight
+  `spektrum_vtx_control.h` (see issue #14)
 - SmartAudio, IRC Tramp, MSP: community-documented protocols
 
 ## Open Questions
 
-- Whether a LICENSE file and README should be created before any code is written
+- None at present
