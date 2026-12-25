@@ -37,7 +37,7 @@ body {
   z-index: 10;
 }
 
-.brand-srlx   { color: var(--accent); font-size: 16px; font-weight: 900; letter-spacing: 2px; }
+.brand-srxl   { color: var(--accent); font-size: 16px; font-weight: 900; letter-spacing: 2px; }
 .brand-suffix  { color: var(--white);  font-size: 16px; font-weight: 600; letter-spacing: 1px; }
 
 .conn-dot {

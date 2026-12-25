@@ -25,7 +25,7 @@ static const PowerMapEntry DEFAULT_POWER_MAP[VTX_POWER_LEVELS] = {
 void VtxConfig::loadDefaults() {
     memset(this, 0, sizeof(VtxConfig));
     strncpy(wifiMode,  "ap",                  sizeof(wifiMode)  - 1);
-    strncpy(apSsid,    "VTXController-Setup", sizeof(apSsid)    - 1);
+    strncpy(apSsid,    "SRXL-VTX-CTRL",       sizeof(apSsid)    - 1);
     apChannel  = 3;
     strncpy(protocol, "smartaudio", sizeof(protocol) - 1);
     strncpy(receiver, "auto",       sizeof(receiver) - 1);

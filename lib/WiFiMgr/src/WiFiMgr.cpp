@@ -25,7 +25,7 @@ bool WiFiMgr::begin(const char* staSsid, const char* staPass,
     }
 
     // Fallback (or forced): AP mode
-    const char* finalSsid = (apSsid && apSsid[0]) ? apSsid : "VTXController-Setup";
+    const char* finalSsid = (apSsid && apSsid[0]) ? apSsid : "SRXL-VTX-CTRL";
     const char* finalPass = (apPass && apPass[0])  ? apPass : nullptr;
     const uint8_t ch      = (apChannel >= 1 && apChannel <= 13) ? apChannel : 3;
 
@@ -42,8 +42,8 @@ bool WiFiMgr::begin(const char* staSsid, const char* staPass,
 
     WiFi.mode(WIFI_AP);
     if (!WiFi.softAP(finalSsid, finalPass, ch)) {
-        log_e("softAP(%s) failed; falling back to open VTXController-Setup", finalSsid);
-        finalSsid = "VTXController-Setup";
+        log_e("softAP(%s) failed; falling back to open SRXL-VTX-CTRL", finalSsid);
+        finalSsid = "SRXL-VTX-CTRL";
         WiFi.softAP(finalSsid, nullptr, ch);
     }
     WiFi.setTxPower(WIFI_POWER_13dBm);

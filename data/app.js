@@ -24,7 +24,7 @@ var SPEKTRUM_POWER = [
 var cfg = {
   band: 0, channel: 0, powerLevel: 3,
   wifiMode: 'ap', wifiSsid: '', wifiPass: '',
-  apSsid: 'ESP32-VTX', apPass: '', apChannel: 3,
+  apSsid: 'SRXL-VTX-CTRL', apPass: '', apChannel: 3,
   protocol: 'smartaudio',
   receiver: 'auto',
   // 8 entries, one per Spektrum level (0-7).
