@@ -176,7 +176,7 @@ body {
 
 .select-wrap { display: flex; align-items: center; gap: 8px; flex: 1; }
 
-.select-wrap select, #vtxProtocol {
+.select-wrap select, #vtxProtocol, #rxMode {
   flex: 1;
   width: 100%;
   background: var(--elevated);
