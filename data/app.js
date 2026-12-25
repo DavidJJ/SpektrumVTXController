@@ -26,6 +26,7 @@ var cfg = {
   wifiMode: 'ap', wifiSsid: '', wifiPass: '',
   apSsid: 'ESP32-VTX', apPass: '', apChannel: 3,
   protocol: 'smartaudio',
+  receiver: 'auto',
   // 8 entries, one per Spektrum level (0-7).
   // outputValue = VTX protocol power value; outputLabel = display string.
   vtxPowerMap: [
@@ -100,7 +101,8 @@ function renderState(s) {
   syncEl.className   = 'sync-line ' + sync[0];
   syncEl.textContent = sync[1];
 
-  document.getElementById('st-srxl').textContent = s.srxlActive ? 'SRXL OK' : 'SRXL —';
+  var rx = s.rxType === 'srxl2' ? 'SRXL2' : s.rxType === 'satellite' ? 'SAT' : 'RX';
+  document.getElementById('st-srxl').textContent = rx + (s.srxlActive ? ' OK' : ' —');
 }
 
 function protocolLabel(protocol, version) {
@@ -197,6 +199,7 @@ async function loadConfig() {
     if (data.apPass      != null) cfg.apPass      = data.apPass;
     if (data.apChannel   != null) cfg.apChannel   = data.apChannel;
     if (data.protocol    != null) cfg.protocol    = data.protocol;
+    if (data.receiver    != null) cfg.receiver    = data.receiver;
     if (data.freqTable   && data.freqTable.length)   cfg.freqTable   = data.freqTable;
     if (data.vtxPowerMap && data.vtxPowerMap.length) cfg.vtxPowerMap = data.vtxPowerMap;
   } catch (err) {
@@ -221,6 +224,7 @@ function renderAll() {
   setWifiMode(cfg.wifiMode, true);
 
   document.getElementById('vtxProtocol').value = cfg.protocol;
+  document.getElementById('rxMode').value      = cfg.receiver;
   renderBandGroups();
   renderPowerMap();
 }
@@ -250,6 +254,7 @@ async function postConfig(extra) {
       apPass:     cfg.apPass,
       apChannel:  cfg.apChannel,
       protocol:   cfg.protocol,
+      receiver:   cfg.receiver,
       freqTable:   cfg.freqTable,
       vtxPowerMap: cfg.vtxPowerMap,
     }, extra || {})),
@@ -445,20 +450,22 @@ function togglePassVis(id, btn) {
 }
 
 // ── Config Tab ────────────────────────────────────────────────────
-// The protocol driver is chosen at boot, so a new protocol only takes effect
-// through Save Config, which makes the controller restart.
+// The protocol driver and the receiver are chosen at boot, so a change only
+// takes effect through Save Config, which makes the controller restart.
 function saveProtocol() {
   var msg = document.getElementById('configMsg');
-  if (document.getElementById('vtxProtocol').value === cfg.protocol) {
+  if (document.getElementById('vtxProtocol').value === cfg.protocol &&
+      document.getElementById('rxMode').value === cfg.receiver) {
     msg.className = 'status-msg';
     return;
   }
   msg.className   = 'status-msg pending';
-  msg.textContent = 'Press Save Config to switch protocol. The controller will restart.';
+  msg.textContent = 'Press Save Config to apply. The controller will restart.';
 }
 
 async function saveConfig() {
   cfg.protocol = document.getElementById('vtxProtocol').value;
+  cfg.receiver = document.getElementById('rxMode').value;
   var msg = document.getElementById('configMsg');
   try {
     var res = await postConfig();
@@ -467,7 +474,7 @@ async function saveConfig() {
       return;
     }
     var body = await res.json();
-    showMsg(msg, 'ok', body.restart ? 'Saved. The controller is restarting to switch protocol…'
+    showMsg(msg, 'ok', body.restart ? 'Saved. The controller is restarting to apply it…'
                                     : 'Config saved.');
   } catch (err) {
     showMsg(msg, 'err', 'Network error');
@@ -729,7 +736,8 @@ async function applyVtxctlrImport(data, msg) {
   var wifiChanged = WIFI_KEYS.some(function(k) {
     return k in next && next[k] !== cfg[k];
   });
-  var protocolChanged = 'protocol' in next && next.protocol !== cfg.protocol;
+  var protocolChanged = ('protocol' in next && next.protocol !== cfg.protocol) ||
+                        ('receiver' in next && next.receiver !== cfg.receiver);
   Object.keys(next).forEach(function(k) { cfg[k] = next[k]; });
   renderAll();
   renderState(lastState);
@@ -746,8 +754,8 @@ async function applyVtxctlrImport(data, msg) {
     var body = await res.json();
     if (body.restart) {
       note += ' The controller is restarting to apply the '
-        + (protocolChanged && wifiChanged ? 'protocol and Wi-Fi settings'
-           : protocolChanged ? 'protocol' : 'Wi-Fi settings') + '…';
+        + (protocolChanged && wifiChanged ? 'protocol, receiver and Wi-Fi settings'
+           : protocolChanged ? 'protocol and receiver' : 'Wi-Fi settings') + '…';
     }
     showMsg(msg, 'ok', note, 30000);
   } catch (err) {
@@ -797,6 +805,9 @@ function parseVtxctlrConfig(data) {
   var protocols = Array.prototype.map.call(
     document.getElementById('vtxProtocol').options, function(o) { return o.value; });
   take('protocol', function(v) { return protocols.indexOf(v) >= 0; }, 'protocol');
+  var receivers = Array.prototype.map.call(
+    document.getElementById('rxMode').options, function(o) { return o.value; });
+  take('receiver', function(v) { return receivers.indexOf(v) >= 0; }, 'receiver');
   take('band',       function(v) { return isInt(v, 0, BAND.length - 1); });
   take('channel',    function(v) { return isInt(v, 0, 7); });
   take('powerLevel', function(v) { return isInt(v, 0, SPEKTRUM_POWER.length - 1); });

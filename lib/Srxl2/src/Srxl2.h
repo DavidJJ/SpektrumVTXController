@@ -1,19 +1,9 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
-
-struct VtxPacket {
-    uint8_t band;      // Spektrum band index (0-4)
-    uint8_t channel;   // Channel index (0-7)
-    uint8_t pit;       // Pit mode flag (0=race, 1=pit)
-    uint8_t power;     // Power level index (0-6)
-};
-
-// What loop() publishes for the task to report when the master polls us
-struct VtxTelemetry {
-    uint8_t  band = 0, channel = 0, pit = 0, power = 0;
-    uint16_t powerMw = 0;
-};
+#include "VtxPacket.h"
+#include "SpektrumSat.h"
+#include "RxDetect.h"
 
 #define SRXL2_SYNC          0xA6
 #define SRXL2_TYPE_CHANNEL  0xE0
@@ -33,8 +23,12 @@ struct VtxTelemetry {
 
 // The receiver link runs in its own FreeRTOS task, which owns UART0 and
 // answers polls and handshakes the moment they arrive. loop() only talks to it
-// through takeVtxCommand(), setTelemetry(), linked() and printDebug(). The task
-// must never log: a USB write can block for seconds when no host is reading.
+// through takeVtxCommand(), setTelemetry(), rxType(), rxLinked() and
+// printDebug(). The task must never log: a USB write can block for seconds
+// when no host is reading.
+//
+// The same task also reads a Spektrum satellite (or SRXL v1) on the same
+// wire. RxDetect decides which one is there and whether we may transmit.
 class Srxl2 {
 public:
     // What to send in reply to a frame, decided by onFrame()
@@ -55,8 +49,13 @@ public:
     static constexpr unsigned TASK_PRIORITY = 12;
     static constexpr unsigned TASK_STACK    = 4096;
 
-    void begin();                            // opens UART0 and starts the task
+    void begin(RxMode mode);                 // opens UART0 and starts the task
     bool takeVtxCommand(VtxPacket& out);     // newest VTX command since the last call
+    RxType rxType() const { return _detect.type(); }
+    // SRXL2 handshake done and frames arriving, or satellite frames arriving
+    bool rxLinked(uint32_t now) const {
+        return _detect.type() == RxType::SATELLITE ? _detect.satLinked(now) : linked();
+    }
     void setTelemetry(const VtxTelemetry& t);
     VtxTelemetry telemetry() const;
     void printDebug();                       // SRXL2_DEBUG: call from loop(), no-op otherwise
@@ -100,11 +99,15 @@ private:
     uint32_t _lastRxMs     = 0;      // last valid frame, or state entry
     uint32_t _lastTxMs     = 0;      // last unprompted handshake
     VtxTelemetry _telem;             // guarded by a spinlock in Srxl2.cpp
+    RxDetect     _detect;
+    SatFramer    _satFramer;
+    SatVtxFilter _satVtx;
 
     static void taskEntry(void* self);
     void run();
     void processByte(uint8_t b);
     void processBuffer();
+    void processSatFrame(const uint8_t* frame);
     void sendFrame(const uint8_t* frame, size_t len);
     void sendHandshake(uint8_t destId);
     void sendTelemetry();

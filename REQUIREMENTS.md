@@ -13,6 +13,7 @@ The builder and flasher is assumed to be technically capable (can wire a board, 
 ## Must Do (MVP)
 
 - Receive SRXL2 VTX control frames from a Spektrum receiver via UART (GPIO0 RX / GPIO1 TX, half-duplex)
+- Receive VTX control from a Spektrum DSM2/DSMX satellite (or SRXL v1 receiver) data wire on the same pins, listen only
 - Translate and output SmartAudio commands to a connected VTX via a second UART (GPIO3 TX / GPIO4 RX, half-duplex)
 - Display current channel, band, power level, and VTX link status on the 72×40 OLED
 - Serve a Wi-Fi web interface for:
@@ -82,11 +83,13 @@ The builder and flasher is assumed to be technically capable (can wire a board, 
 | Protocol            | Direction | Physical layer                       | Baud         |
 |---------------------|-----------|--------------------------------------|--------------|
 | SRXL2               | In        | Half-duplex single-wire UART (GPIO0/1) | 115200       |
+| Spektrum satellite  | In        | Same wire, receive only                | 115200       |
 | SmartAudio          | Out       | Half-duplex single-wire UART (GPIO3/4) | 4800         |
 | IRC Tramp           | Out       | Half-duplex single-wire UART (GPIO3/4) | 9600         |
 | MSP (planned)       | Out       | Half-duplex single-wire UART (GPIO3/4) | configurable |
 
 - SRXL2 spec: https://github.com/spektrumrc/srxl2
+- Satellite: `Documentation/RawDocs/Spektrum/Remote Receiver Interfacing.pdf`; VTX words per Betaflight `spektrum_vtx_control.h` (see issue #14)
 - SmartAudio, IRC Tramp, MSP: community-documented protocols
 
 ## Open Questions

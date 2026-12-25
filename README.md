@@ -1,7 +1,7 @@
 # SpektrumVTXController
 
-Translates Spektrum SRXL2 VTX control signals into SmartAudio commands, letting you control an analog FPV video
-transmitter directly from a Spektrum radio without proprietary hardware.
+Translates Spektrum VTX control signals (from an SRXL2 receiver or a DSM2/DSMX satellite) into SmartAudio
+commands, letting you control an analog FPV video transmitter directly from a Spektrum radio without proprietary hardware.
 
 Channel, band, power level, and link status are shown on the onboard OLED. A Wi-Fi web UI lets you configure the
 frequency table, Wi-Fi credentials, and active channel/power.
@@ -15,8 +15,8 @@ OLED — [AliExpress listing](https://www.aliexpress.us/item/3256807743067544.ht
 
 | GPIO | Function                                           |
 |------|----------------------------------------------------|
-| 0    | SRXL2 RX (UART0, 115200 baud)                      |
-| 1    | SRXL2 TX (UART0) — telemetry back to the receiver  |
+| 0    | Receiver RX (UART0, 115200 baud): SRXL2 or satellite |
+| 1    | Receiver TX (UART0): SRXL2 telemetry; idle for a satellite |
 | 3    | VTX TX (UART1; SmartAudio 4800 / Tramp 9600 baud)  |
 | 4    | VTX RX (UART1)                                     |
 | 5    | OLED SDA                                      |
@@ -39,6 +39,24 @@ to the signal wire, so the firmware hears its own transmissions; that echo is di
 firmware.
 
 Connect ESP32 GND, receiver GND, and VTX GND together. The VTX can be powered separately.
+
+### Spektrum satellite instead of SRXL2
+
+A DSM2/DSMX satellite (remote receiver, e.g. SPM9645/SPM9646) goes on the same pins: its grey
+data wire to GPIO0/GPIO1, black to GND, and orange to the board's **3.3 V** pin (never 5 V;
+it draws 20 mA at most). Bind it first with a receiver or flight controller; the controller
+cannot bind it. You can also tap the data wire of a satellite already plugged into a flight
+controller (GND and data only).
+
+The radio puts VTX settings into the satellite stream only when you change them, so the
+controller just listens. Under **Config → Receiver**:
+
+- **Auto** (default): stays silent for 500 ms after power-up, then announces SRXL2 if
+  nothing was heard, and switches to satellite (and stops transmitting) as soon as satellite
+  frames appear.
+- **SRXL2**: SRXL2 only, as before.
+- **Spektrum satellite**: never transmits. Use this when tapping a satellite wire that also
+  feeds a flight controller.
 
 ## Build & Flash
 

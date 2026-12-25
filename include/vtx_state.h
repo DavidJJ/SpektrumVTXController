@@ -8,7 +8,8 @@ struct VtxState {
     bool     pitMode;
     uint16_t activeFreqMhz;
     bool     vtxLinked;
-    bool     srxlActive;
+    bool     srxlActive;         // receiver link up (SRXL2 handshake done, or satellite frames arriving)
+    uint8_t  rxType;             // RxType: 0 detecting, 1 SRXL2, 2 satellite
     bool     vtxSettingsValid;
     char     vtxProtocol[16];    // protocol running since boot ("smartaudio", "tramp", ...)
     uint8_t  vtxProtocolVersion;

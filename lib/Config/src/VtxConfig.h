@@ -29,6 +29,7 @@ struct VtxConfig {
     uint8_t  powerLevel;   // Active power (Spektrum index 0-7)
     uint16_t freqTable[VTX_NUM_BANDS][VTX_NUM_CHANNELS]; // MHz
     char     protocol[16]; // "smartaudio" | "tramp" | "openvtx" | "hdzero"
+    char     receiver[12]; // "auto" | "srxl2" | "satellite" (Spektrum satellite / SRXL v1)
     PowerMapEntry vtxPowerMap[VTX_POWER_LEVELS];
 
     void loadDefaults();
@@ -49,4 +50,5 @@ struct VtxConfig {
     uint16_t powerMw(uint8_t level) const;
 
     static bool isKnownProtocol(const char* name);
+    static bool isKnownReceiver(const char* name);
 };

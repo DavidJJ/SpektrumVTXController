@@ -15,14 +15,13 @@ void Display::begin() {
 
 void Display::showStatus(uint8_t srxlBand, uint8_t srxlChannel,
                           uint16_t freqMhz, uint8_t powerLevel,
-                          bool vtxLinked, bool srxlActive) {
+                          bool vtxLinked, const char* rxName, bool rxActive) {
     char line1[24], line2[24], line3[24];
     snprintf(line1, sizeof(line1), "%s%d  %4uMHz",
              Display::bandName(srxlBand), srxlChannel + 1, freqMhz);
     snprintf(line2, sizeof(line2), "P:%d %s",
              powerLevel, vtxLinked ? "VTX:OK" : "VTX:--");
-    snprintf(line3, sizeof(line3), "SRXL:%s",
-             srxlActive ? "OK" : "--");
+    snprintf(line3, sizeof(line3), "%s:%s", rxName, rxActive ? "OK" : "--");
 
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_5x7_tr);

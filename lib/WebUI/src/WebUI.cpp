@@ -61,6 +61,7 @@ static String serializeState(const VtxState& s) {
     doc["reqChannel"]         = s.reqChannel;
     if (s.reqHasPower) doc["reqPowerValue"] = s.reqPowerValue;
     doc["srxlActive"]         = s.srxlActive;
+    doc["rxType"]             = s.rxType == 1 ? "srxl2" : s.rxType == 2 ? "satellite" : "";
     String body;
     serializeJson(doc, body);
     return body;
@@ -102,8 +103,8 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
     });
 
     // ── POST /api/config — saves all non-VTX settings ────────────────
-    // Caller sets "restart":true when WiFi settings changed. A protocol
-    // change restarts too: the driver is only chosen at boot.
+    // Caller sets "restart":true when WiFi settings changed. A protocol or
+    // receiver change restarts too: both are only chosen at boot.
     server.on("/api/config", HTTP_POST,
         [](AsyncWebServerRequest* req) {},
         nullptr,
@@ -112,10 +113,13 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
             JsonDocument doc;
             if (!readJsonBody(req, data, len, index, total, doc)) return;
             char oldProtocol[sizeof(cfg->protocol)];
+            char oldReceiver[sizeof(cfg->receiver)];
             strncpy(oldProtocol, cfg->protocol, sizeof(oldProtocol));
+            strncpy(oldReceiver, cfg->receiver, sizeof(oldReceiver));
             cfg->fromJson(doc);
             store->save(*cfg);
-            const bool protocolChanged = strcmp(oldProtocol, cfg->protocol) != 0;
+            const bool protocolChanged = strcmp(oldProtocol, cfg->protocol) != 0 ||
+                                         strcmp(oldReceiver, cfg->receiver) != 0;
             const bool restart = (doc["restart"] | false) || protocolChanged;
             if (restart) sRestartPending = true;
             req->send(200, "application/json",
