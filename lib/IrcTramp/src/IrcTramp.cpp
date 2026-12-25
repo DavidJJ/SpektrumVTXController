@@ -54,12 +54,28 @@ bool IrcTramp::setPitMode(bool e)                  { (void)e; return false; }
 bool IrcTramp::setChannel(uint8_t b, uint8_t c)    { (void)b; (void)c; return false; }
 #else
 #include <Arduino.h>
+#include <driver/gpio.h>
+#include <hal/gpio_ll.h>
+#include <soc/gpio_struct.h>
 #include "pins.h"
 
 static HardwareSerial trampSerial(1);  // UART1, shared with SmartAudio (only one active at a time)
 
 void IrcTramp::begin() {
     trampSerial.begin(9600, SERIAL_8N1, PIN_VTXOUTPUT_RX, PIN_VTXOUTPUT_TX);
+    // TX and RX share one wire with the VTX. Push-pull TX holds the wire high
+    // while idle, so the VTX has to fight our output driver to reply. Make TX
+    // open-drain with a pull-up (what Betaflight's SERIAL_BIDIR does) so the
+    // VTX can pull the line low. gpio_set_direction() would also reroute the
+    // pad from UART TX to plain GPIO, so set the OD bit through the HAL instead.
+    gpio_ll_od_enable(&GPIO, PIN_VTXOUTPUT_TX);
+    gpio_pullup_en(static_cast<gpio_num_t>(PIN_VTXOUTPUT_TX));
+}
+
+static void hexString(char* out, size_t outLen, const uint8_t* buf, size_t len) {
+    out[0] = '\0';
+    for (size_t i = 0; i < len && i * 3 + 3 < outLen; i++)
+        snprintf(out + i * 3, outLen - i * 3, "%02X ", buf[i]);
 }
 
 void IrcTramp::sendFrame(const uint8_t* frame) {
@@ -84,9 +100,14 @@ bool IrcTramp::parseResponse(TrampSettings& ts) {
             else delay(1); // yield; the UART driver buffers bytes meanwhile
         }
         if (n < TRAMP_FRAME_LEN) {
-            log_i("[Tramp] parseResponse: timeout (attempt %d, %u bytes)", attempt, (unsigned)n);
+            char hex[TRAMP_FRAME_LEN * 3 + 1];
+            hexString(hex, sizeof(hex), buf, n);
+            log_i("[Tramp] parseResponse: timeout (attempt %d, %u bytes): %s", attempt, (unsigned)n, hex);
             return false;
         }
+        char hex[TRAMP_FRAME_LEN * 3 + 1];
+        hexString(hex, sizeof(hex), buf, n);
+        log_d("[Tramp] read (attempt %d): %s", attempt, hex);
         TrampSettings tmp{};
         if (parseConfigResponse(buf, tmp) && tmp.freqMhz != 0) {
             ts = tmp;
