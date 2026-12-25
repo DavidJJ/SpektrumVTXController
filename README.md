@@ -16,7 +16,7 @@ frequency table, Wi-Fi credentials, and active channel/power.
 | SRXL2 receivers                            | Supported      | VTX telemetry goes back to the radio                     |
 | DSMX satellites (remote receivers)         | Supported      | Listen only                                              |
 | DSM2 satellites                            | Supported      | Listen only                                              |
-| SRXL (v1, bi-directional), e.g. SPM4649T   | In theory      | Sends the same frames as a satellite, so it should work like one, but it hasn't been tested with this controller. No telemetry back to the radio. |
+| SRXL (v1, bi-directional), e.g. SPM4649T   | In theory      | Sends the same frames as a satellite, and Spektrum's SPMVT1000 tapped it the same way, so it should work like one. Not yet tested with this controller. No telemetry back to the radio. |
 
 Satellites were bench-tested with a DSMX and a DSM2 satellite. The decoder was also checked against captures at
 11 ms and 22 ms, in 1024 and 2048 mode, from internal and external satellites. All of them use the same pins. **Config → Receiver** set to **Auto** works out which one is connected. See
@@ -68,11 +68,28 @@ Connect ESP32 GND, receiver GND, and VTX GND together. The VTX can be powered se
 
 ### Spektrum satellite instead of SRXL2
 
-A DSM2/DSMX satellite (remote receiver, e.g. SPM9645/SPM9646) goes on the same pins: its grey
-data wire to GPIO0/GPIO1, black to GND, and orange to the board's **3.3 V** pin (never 5 V;
-it draws 20 mA at most). Bind it first with a receiver or flight controller; the controller
-cannot bind it. You can also tap the data wire of a satellite already plugged into a flight
-controller (GND and data only).
+A satellite's data goes to the same GPIO0/GPIO1 pins. There are two ways to connect it.
+
+**Y-tap an existing satellite (recommended).** Leave the satellite plugged into its main
+receiver or flight controller and splice a wire from its **grey data wire** to GPIO0/GPIO1.
+The controller only listens, so the receiver or FC keeps working as before. This is how
+Spektrum's own SPMVT1000 VTX controller was wired: it tapped the data wire between a DSMX
+satellite and an AR8000-class receiver, or between a 4648/4649T serial receiver and the
+flight controller.
+
+```
+Satellite ──grey data──┬──── main receiver / flight controller
+                       └──── GPIO0 + GPIO1 (bridged)
+GND ───────────────────────── ESP32 GND
+```
+
+If the video side and the receiver side run from **separate batteries**, also connect a
+ground wire between them, or the data signal has no reference (the SPMVT1000 manual says the
+same). With a single battery the grounds are already common.
+
+**Standalone satellite.** Plug a bound satellite into the controller alone: grey to
+GPIO0/GPIO1, black to GND, orange to the board's **3.3 V** pin (never 5 V; it draws 20 mA at
+most). The controller can't bind it, so bind it with a receiver or flight controller first.
 
 The radio puts VTX settings into the satellite stream only when you change them, so the
 controller just listens. Under **Config → Receiver**:
@@ -81,8 +98,9 @@ controller just listens. Under **Config → Receiver**:
   nothing was heard, and switches to satellite (and stops transmitting) as soon as satellite
   frames appear.
 - **SRXL2**: SRXL2 only, as before.
-- **Spektrum satellite**: never transmits. Use this when tapping a satellite wire that also
-  feeds a flight controller.
+- **Spektrum satellite**: never transmits. Use this for a Y-tap. In Auto, if the radio is off
+  at power-up, the satellite is silent and the controller starts announcing SRXL2, which
+  would put stray bytes on the main receiver's or FC's input until the radio comes on.
 
 ## Build & Flash
 
