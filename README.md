@@ -263,10 +263,11 @@ Two tabs, **Access Point** and **WiFi Client**, pick how the controller runs its
 - **Frequencies:** 5 Spektrum bands (F, R, E, B, A) × 8 channels. Tap a slot to edit its frequency
   (5000–5999 MHz), add one, or delete it to leave it empty (an empty slot is ignored).
 - **Power Levels:** Spektrum → VTX power mapping, see [Power mapping](#power-mapping).
-- **Import-Export:** **Export Config** downloads the saved config as `spektrum-vtx-config.json`. Wi-Fi settings
-  (including passwords, in plain text) are left out unless you tick **Include Wi-Fi settings**. **Import VTXCTLR
-  Config** restores such a file; Wi-Fi settings are only changed if the file includes them. The export is also
-  available from `GET /api/export` (add `?wifi=1` for the Wi-Fi fields). **Import Betaflight VTX Table** loads a
+- **Import-Export:** **Export Config** asks for a file name, defaulting to the hotspot name (`SRXL-VTX-CTRL.json`),
+  and downloads the saved config. Wi-Fi settings (including passwords, in plain text) are left out unless you tick
+  **Include Wi-Fi settings**. **Import VTXCTLR Config** restores such a file; Wi-Fi settings are only changed if the
+  file includes them. The export is also available from `GET /api/export` (add `?wifi=1` for the Wi-Fi fields), as
+  `spektrum-vtx-config.json`. **Import Betaflight VTX Table** loads a
   Betaflight `vtx_table` JSON file: bands with letters F, R, E, B or A replace those rows of the frequency table, and
   its power levels fill in the power map as a best guess. Check the power map afterwards.
 

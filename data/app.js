@@ -478,16 +478,57 @@ function updateExportWarning() {
     !document.getElementById('exportWifi').checked);
 }
 
-// The server sends Content-Disposition: attachment, so the browser saves the
-// file and stays on this page
+// Export asks for a file name first, defaulting to the hotspot name, so
+// exports from several controllers don't all land as the same file.
+var EXPORT_DEFAULT_NAME = 'spektrum-vtx-config';
+
+// A name every OS accepts: characters that are illegal in file names somewhere
+// (\ / : * ? " < > | and control characters) become hyphens, and a trailing
+// ".json" is dropped because the page adds it.
+function exportFileBase(name) {
+  var base = String(name || '')
+    .replace(/[\\/:*?"<>|\x00-\x1f]+/g, '-')
+    .replace(/\.json$/i, '')
+    .replace(/^[\s.-]+|[\s.-]+$/g, '');
+  return base || EXPORT_DEFAULT_NAME;
+}
+
 function exportConfig() {
+  var input = document.getElementById('exportName');
+  input.value = exportFileBase(cfg.apSsid);
+  document.getElementById('exportModalWifiWarn').classList.toggle('hidden',
+    !document.getElementById('exportWifi').checked);
+  showModal('exportModal');
+  input.focus();
+  input.select();
+}
+
+// Fetched rather than linked: the server's Content-Disposition names the file
+// spektrum-vtx-config.json, and that wins over a link's download attribute.
+async function confirmExport() {
   var wifi = document.getElementById('exportWifi').checked ? '1' : '0';
-  var a = document.createElement('a');
-  a.href = '/api/export?wifi=' + wifi;
-  a.download = 'spektrum-vtx-config.json';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  var name = exportFileBase(document.getElementById('exportName').value) + '.json';
+  var msg  = document.getElementById('configMsg');
+  hideModal('exportModal');
+  try {
+    var res = await fetch('/api/export?wifi=' + wifi);
+    if (!res.ok) {
+      showMsg(msg, 'err', 'Export failed: ' + await errorText(res));
+      return;
+    }
+    var url = URL.createObjectURL(await res.blob());
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // Some browsers read the blob after click() returns
+    setTimeout(function() { URL.revokeObjectURL(url); }, 10000);
+    showMsg(msg, 'ok', 'Exported ' + name + '.');
+  } catch (err) {
+    showMsg(msg, 'err', 'Export failed: network error');
+  }
 }
 
 function renderBandGroups() {

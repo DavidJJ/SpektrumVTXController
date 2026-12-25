@@ -343,6 +343,31 @@
     </div>
   </div>
 
+  <!-- Export Config Modal -->
+  <div class="modal-overlay hidden" id="exportModal" onclick="overlayClick(event,'exportModal')">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <h3 class="sheet-title">Export Config</h3>
+      <div class="sheet-row">
+        <label class="sheet-label" for="exportName">File name</label>
+        <div class="freq-input-wrap">
+          <input type="text" id="exportName" maxlength="64" placeholder="spektrum-vtx-config"
+                 autocomplete="off" autocapitalize="off" spellcheck="false"
+                 onkeydown="if (event.key === 'Enter') confirmExport()">
+          <span class="freq-unit">.json</span>
+        </div>
+      </div>
+      <div class="hint-row hidden" id="exportModalWifiWarn">
+        <span class="hint-icon">⚠</span>
+        <span class="hint-text">Includes your Wi-Fi passwords in plain text.</span>
+      </div>
+      <div class="sheet-btn-group">
+        <button class="btn-primary" onclick="confirmExport()">⬇ Export</button>
+        <button class="btn-secondary" onclick="hideModal('exportModal')">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Delete Confirm Modal -->
   <div class="modal-overlay hidden" id="deleteModal" onclick="overlayClick(event,'deleteModal')">
     <div class="sheet sheet-center">
