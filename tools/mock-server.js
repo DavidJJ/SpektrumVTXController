@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Serves the web UI in data/ with a fake controller API, so the UI can be
 // worked on and screenshotted without a board. Mirrors lib/WebUI/src/WebUI.cpp.
-// No dependencies: needs only Node 18+.
+// No dependencies: needs only Node 22+ (for a stable --watch).
 //
-//   node tools/mock-server.js [--port 8080] [--scenario connected]
+//   node --watch tools/mock-server.js [--port 8080] [--scenario connected]
 //
 // Files are read from data/ on every request, so edits show up on refresh.
+// --watch restarts the server when this file changes; without it, a running
+// server keeps serving the old fake API.
 // Switch scenarios while running by opening /mock/<name> in another tab
 // (/mock lists them). State and config live in memory and reset on restart.
 

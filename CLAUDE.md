@@ -17,7 +17,7 @@ platformio run                   # Build
 platformio run --target upload   # Build and flash to device
 platformio run --target clean    # Clean build artifacts
 platformio test                  # Run unit tests
-node tools/mock-server.js        # Serve data/ web UI with a fake API on :8080 (/mock switches scenarios)
+node --watch tools/mock-server.js  # Serve data/ web UI with a fake API on :8080 (/mock switches scenarios)
 ```
 
 ## Hardware

@@ -143,16 +143,17 @@ Do this once after first flash, and again any time files in `data/` change.
 
 ### Preview the web UI without a board
 
-`tools/mock-server.js` serves `data/` with a fake controller API (Node 18+, no install step):
+`tools/mock-server.js` serves `data/` with a fake controller API (Node 22+, no install step):
 
 ```bash
-node tools/mock-server.js                      # http://localhost:8080/
-node tools/mock-server.js --scenario rejected --port 9000
+node --watch tools/mock-server.js                      # http://localhost:8080/
+node --watch tools/mock-server.js --scenario rejected --port 9000
 ```
 
-Files are read from `data/` on every request, so edits show up on refresh. Applying VTX settings, Wi-Fi scans, saving
-and restarts all behave like the firmware. To show other states, e.g. for screenshots, open `/mock` and pick a scenario:
-`connected`, `no-vtx`, `rejected`, `slow`, `tramp-pit`, `no-rx` or `unreachable`.
+Files are read from `data/` on every request, so edits show up on refresh. `--watch` restarts the server itself when
+`tools/mock-server.js` changes, which resets its in-memory config to the defaults. Applying VTX settings, Wi-Fi
+scans, saving and restarts all behave like the firmware. To show other states, e.g. for screenshots, open `/mock` and
+pick a scenario: `connected`, `no-vtx`, `rejected`, `slow`, `tramp-pit`, `no-rx` or `unreachable`.
 
 ### Monitor serial output
 
