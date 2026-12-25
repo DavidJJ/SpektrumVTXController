@@ -1,10 +1,36 @@
 # SpektrumVTXController
 
-Translates Spektrum VTX control signals (from an SRXL2 receiver or a DSM2/DSMX satellite) into SmartAudio
-commands, letting you control an analog FPV video transmitter directly from a Spektrum radio without proprietary hardware.
+Translates the VTX settings from a Spektrum radio's VTX menu into SmartAudio or IRC Tramp commands, so you can set
+an analog FPV video transmitter's band, channel, power and pit mode from the radio, with no flight controller in
+between.
 
 Channel, band, power level, and link status are shown on the onboard OLED. A Wi-Fi web UI lets you configure the
 frequency table, Wi-Fi credentials, and active channel/power.
+
+## Supported Hardware
+
+### Spektrum receivers
+
+| Receiver                                   | Status         | Notes                                                    |
+|--------------------------------------------|----------------|----------------------------------------------------------|
+| SRXL2 receivers                            | Supported      | VTX telemetry goes back to the radio                     |
+| DSMX satellites (remote receivers)         | Supported      | Listen only                                              |
+| DSM2 satellites                            | Supported      | Listen only                                              |
+| SRXL (v1, bi-directional), e.g. SPM4649T   | In theory      | Sends the same frames as a satellite, so it should work like one, but it hasn't been tested with this controller. No telemetry back to the radio. |
+
+Satellites were bench-tested with a DSMX and a DSM2 satellite. The decoder was also checked against captures at
+11 ms and 22 ms, in 1024 and 2048 mode, from internal and external satellites. All of them use the same pins. **Config → Receiver** set to **Auto** works out which one is connected. See
+[Spektrum satellite instead of SRXL2](#spektrum-satellite-instead-of-srxl2).
+
+### Video transmitters
+
+| VTX protocol                 | Status      |
+|------------------------------|-------------|
+| SmartAudio (v1, v2 and v2.1) | Supported   |
+| IRC Tramp                    | Supported   |
+| OpenVTX, HDZero              | Planned     |
+
+Pick the protocol under **Config → VTX Protocol**.
 
 ## Hardware
 
@@ -27,7 +53,7 @@ OLED — [AliExpress listing](https://www.aliexpress.us/item/3256807743067544.ht
 ### Wiring
 
 ```
-GPIO1 (TX) ──┬──── Spektrum receiver SRXL2 signal
+GPIO1 (TX) ──┬──── SRXL2 receiver signal, or satellite data wire
 GPIO0 (RX) ──┘
 
 GPIO3 (TX) ──┬──── VTX SmartAudio / Tramp pad
@@ -132,7 +158,7 @@ Clicking **Save & Restart** writes the config to flash and reboots the device.
 
 ## Band & Power Indices
 
-Bands follow the Spektrum SRXL2 VTX packet convention:
+Bands follow Spektrum's VTX convention (the same for SRXL2 and satellites):
 
 | Index | Band     |
 |-------|----------|
