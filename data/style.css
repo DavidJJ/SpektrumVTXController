@@ -301,32 +301,53 @@ body {
 
 .label-hint { color: var(--gray); font-size: 11px; font-weight: normal; }
 
-/* ── Mode Toggle ── */
-.mode-toggle {
-  display: flex;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 4px;
-  gap: 4px;
-}
+/* ── Tabbed card (WiFi: AP | Client, Config: Frequencies | Power Levels) ── */
+/* The tab strip is the card's top edge; the active tab opens into the body. */
+.tabbed-card { padding: 0; overflow: hidden; }
 
-.mode-btn {
+.card-tabs { display: flex; background: var(--bg); }
+
+.card-tab {
   flex: 1;
   background: none;
   border: none;
+  border-bottom: 1px solid var(--border);
   color: var(--gray);
-  padding: 10px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  padding: 14px 10px;
   cursor: pointer;
-  transition: background .15s, color .15s;
+  position: relative;
+  transition: color .15s, background .15s;
 }
-.mode-btn.active { background: var(--elevated); color: var(--white); }
+.card-tab + .card-tab { border-left: 1px solid var(--border); }
+.card-tab:hover { color: var(--gray-lt); }
+.card-tab.active {
+  background: var(--surface);
+  color: var(--white);
+  border-bottom-color: transparent;
+}
+.card-tab.active::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--accent);
+}
 
-/* ── Mode Info Card ── */
-.mode-info-card { padding: 12px 16px; }
+.card-tab-body { padding: 16px; }
+
+/* A titled block inside a tab body, ruled off from what is above it */
+.tab-section {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.tab-action { margin-top: 16px; }
+
+/* ── Mode Info ── */
 .mode-info-row  { display: flex; align-items: flex-start; gap: 10px; }
 .mode-info-text { font-size: 13px; color: var(--gray); line-height: 1.5; }
 
@@ -692,7 +713,7 @@ body {
   margin-bottom: 8px;
 }
 
-/* ── Backup / export ── */
+/* ── Import-export ── */
 .check-row {
   display: flex;
   align-items: center;

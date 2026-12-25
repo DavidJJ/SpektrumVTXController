@@ -98,107 +98,105 @@
         </div>
 
         <button class="btn-primary" onclick="applyVtxSettings()">⚡ Apply Settings</button>
-        <div class="status-msg" id="vtxMsg"></div>
       </div>
     </section>
 
     <!-- WIFI Panel -->
     <section id="panel-wifi" class="panel">
-      <div class="mode-toggle">
-        <button class="mode-btn active" id="modeApBtn" onclick="setWifiMode('ap')">Access Point</button>
-        <button class="mode-btn" id="modeClientBtn" onclick="setWifiMode('client')">WiFi Client</button>
-      </div>
+      <div class="card tabbed-card">
+        <div class="card-tabs" role="tablist">
+          <button class="card-tab active" id="modeApBtn" role="tab" aria-selected="true" onclick="setWifiMode('ap')">Access Point</button>
+          <button class="card-tab" id="modeClientBtn" role="tab" aria-selected="false" onclick="setWifiMode('client')">WiFi Client</button>
+        </div>
 
-      <!-- AP Section -->
-      <div id="apSection">
-        <div class="card mode-info-card">
+        <!-- AP Section -->
+        <div class="card-tab-body" id="apSection" role="tabpanel">
           <div class="mode-info-row">
             <span class="dot dot-orange"></span>
             <span class="mode-info-text">ESP32 broadcasts its own WiFi network. Connect your device to it directly.</span>
           </div>
+          <div class="tab-section">
+            <div class="section-label">HOTSPOT SETTINGS</div>
+            <div class="form-group">
+              <label>Network Name (SSID)</label>
+              <input type="text" id="apSsid" value="SRXL-VTX-CTRL">
+            </div>
+            <div class="form-group">
+              <label>Password <span class="label-hint">Leave blank for open network</span></label>
+              <input type="password" id="apPass" maxlength="63" placeholder="8–63 characters, or blank for open network">
+            </div>
+            <div class="form-group">
+              <label>WiFi Channel</label>
+              <select id="apChannel">
+                <option value="1">Ch 1</option>
+                <option value="2">Ch 2</option>
+                <option value="3" selected>Ch 3</option>
+                <option value="4">Ch 4</option>
+                <option value="5">Ch 5</option>
+                <option value="6">Ch 6</option>
+                <option value="7">Ch 7</option>
+                <option value="8">Ch 8</option>
+                <option value="9">Ch 9</option>
+                <option value="10">Ch 10</option>
+                <option value="11">Ch 11</option>
+                <option value="12">Ch 12</option>
+                <option value="13">Ch 13</option>
+              </select>
+            </div>
+            <div class="info-row">
+              <span>📶</span>
+              <span>AP Address: <strong id="apAddressVal">192.168.4.1</strong></span>
+            </div>
+          </div>
+          <button class="btn-primary tab-action" onclick="saveWifiSettings()">💾 Save Settings</button>
+          <div class="status-msg" id="wifiMsg"></div>
         </div>
-        <div class="card">
-          <div class="section-label">HOTSPOT SETTINGS</div>
-          <div class="form-group">
-            <label>Network Name (SSID)</label>
-            <input type="text" id="apSsid" value="SRXL-VTX-CTRL">
-          </div>
-          <div class="form-group">
-            <label>Password <span class="label-hint">Leave blank for open network</span></label>
-            <input type="password" id="apPass" maxlength="63" placeholder="8–63 characters, or blank for open network">
-          </div>
-          <div class="form-group">
-            <label>WiFi Channel</label>
-            <select id="apChannel">
-              <option value="1">Ch 1</option>
-              <option value="2">Ch 2</option>
-              <option value="3" selected>Ch 3</option>
-              <option value="4">Ch 4</option>
-              <option value="5">Ch 5</option>
-              <option value="6">Ch 6</option>
-              <option value="7">Ch 7</option>
-              <option value="8">Ch 8</option>
-              <option value="9">Ch 9</option>
-              <option value="10">Ch 10</option>
-              <option value="11">Ch 11</option>
-              <option value="12">Ch 12</option>
-              <option value="13">Ch 13</option>
-            </select>
-          </div>
-          <div class="info-row">
-            <span>📶</span>
-            <span>AP Address: <strong id="apAddressVal">192.168.4.1</strong></span>
-          </div>
-        </div>
-        <button class="btn-primary" onclick="saveWifiSettings()">💾 Save Settings</button>
-        <div class="status-msg" id="wifiMsg"></div>
-      </div>
 
-      <!-- Client Section -->
-      <div id="clientSection" class="hidden">
-        <div class="card mode-info-card">
+        <!-- Client Section -->
+        <div class="card-tab-body hidden" id="clientSection" role="tabpanel">
           <div class="mode-info-row">
             <span class="dot dot-blue"></span>
             <span class="mode-info-text">ESP32 connects to your existing WiFi network for remote access.</span>
           </div>
-        </div>
-        <div class="card">
-          <div class="card-header-row">
-            <div class="section-label">AVAILABLE NETWORKS</div>
-            <button class="btn-ghost" onclick="scanNetworks()">↺ Scan</button>
-          </div>
-          <div class="network-list" id="networkList">
-            <div class="network-empty">Tap Scan to search for networks</div>
-          </div>
-        </div>
-        <div class="card">
-          <div class="section-label">CREDENTIALS</div>
-          <div class="form-group">
-            <label>SSID</label>
-            <input type="text" id="clientSsid" placeholder="Network name">
-          </div>
-          <div class="form-group">
-            <label>Password</label>
-            <div class="input-wrap">
-              <input type="password" id="clientPass" placeholder="Password">
-              <button class="input-eye-btn" onclick="togglePassVis('clientPass',this)">👁</button>
+          <div class="tab-section">
+            <div class="card-header-row">
+              <div class="section-label">AVAILABLE NETWORKS</div>
+              <button class="btn-ghost" onclick="scanNetworks()">↺ Scan</button>
+            </div>
+            <div class="network-list" id="networkList">
+              <div class="network-empty">Tap Scan to search for networks</div>
             </div>
           </div>
-        </div>
-        <button class="btn-primary" onclick="saveWifiSettings()">🔗 Save &amp; Connect</button>
-        <div class="status-msg" id="clientMsg"></div>
-        <div class="card conn-status-card">
-          <div class="status-row">
-            <div class="status-indicator">
-              <span class="dot dot-gray" id="connStatusDot"></span>
-              <span id="connStatusText">Not Connected</span>
+          <div class="tab-section">
+            <div class="section-label">CREDENTIALS</div>
+            <div class="form-group">
+              <label>SSID</label>
+              <input type="text" id="clientSsid" placeholder="Network name">
             </div>
-            <button class="btn-ghost" onclick="saveWifiSettings()">Retry</button>
+            <div class="form-group">
+              <label>Password</label>
+              <div class="input-wrap">
+                <input type="password" id="clientPass" placeholder="Password">
+                <button class="input-eye-btn" onclick="togglePassVis('clientPass',this)">👁</button>
+              </div>
+            </div>
           </div>
-          <div class="conn-details">
-            <div class="conn-detail-row"><span>IP Address</span><span id="connIp">—</span></div>
-            <div class="conn-detail-row"><span>Gateway</span><span id="connGw">—</span></div>
+          <button class="btn-primary tab-action" onclick="saveWifiSettings()">🔗 Save &amp; Connect</button>
+          <div class="status-msg" id="clientMsg"></div>
+        </div>
+      </div>
+
+      <div class="card conn-status-card hidden" id="clientStatusCard">
+        <div class="status-row">
+          <div class="status-indicator">
+            <span class="dot dot-gray" id="connStatusDot"></span>
+            <span id="connStatusText">Not Connected</span>
           </div>
+          <button class="btn-ghost" onclick="saveWifiSettings()">Retry</button>
+        </div>
+        <div class="conn-details">
+          <div class="conn-detail-row"><span>IP Address</span><span id="connIp">—</span></div>
+          <div class="conn-detail-row"><span>Gateway</span><span id="connGw">—</span></div>
         </div>
       </div>
     </section>
@@ -223,17 +221,18 @@
         </select>
       </div>
 
-      <div class="card">
-        <div class="card-header-row">
-          <div class="section-label">FREQUENCY TABLE</div>
-          <button class="btn-ghost" onclick="importFile('betaflight')">⬆ Import Betaflight VTX Table</button>
+      <div class="card tabbed-card">
+        <div class="card-tabs" role="tablist">
+          <button class="card-tab active" id="tableFreqBtn" role="tab" aria-selected="true" onclick="setConfigTable('freq')">Frequencies</button>
+          <button class="card-tab" id="tablePmapBtn" role="tab" aria-selected="false" onclick="setConfigTable('pmap')">Power Levels</button>
         </div>
-        <p class="config-hint">Spektrum defines 5 fixed bands × 8 channels. Set the frequency your VTX should tune to for each slot.</p>
+
+      <div class="card-tab-body" id="freqCard" role="tabpanel">
+        <p class="config-hint">Spektrum defines 5 fixed bands × 8 channels. Set the frequency your VTX should tune to for each slot, or import a Betaflight VTX table under Import-Export.</p>
         <div id="freqBands"></div>
       </div>
 
-      <div class="card">
-        <div class="section-label">SPEKTRUM → VTX MAPPING</div>
+      <div class="card-tab-body hidden" id="pmapCard" role="tabpanel">
         <p class="config-hint">Map each fixed Spektrum power level to your VTX's output value and display label.</p>
         <div class="pmap-header-row">
           <span class="pmap-col pmap-col-idx">#</span>
@@ -243,10 +242,11 @@
         </div>
         <div id="powerMapRows"></div>
       </div>
+      </div>
 
       <div class="card">
-        <div class="section-label">BACKUP</div>
-        <p class="config-hint">Download the saved config as a JSON file, to keep before reflashing or to copy to another controller. Unsaved changes are not included. Importing a file restores everything in it; Wi-Fi settings are only changed if the file includes them.</p>
+        <div class="section-label">IMPORT-EXPORT</div>
+        <p class="config-hint">Download the saved config as a JSON file, to keep before reflashing or to copy to another controller. Unsaved changes are not included. Importing a VTXCTLR config restores everything in it; Wi-Fi settings are only changed if the file includes them. A Betaflight VTX table fills in only the frequency table and power map.</p>
         <label class="check-row">
           <input type="checkbox" id="exportWifi" onchange="updateExportWarning()">
           <span>Include Wi-Fi settings</span>
@@ -257,6 +257,7 @@
         </div>
         <button class="btn-secondary export-btn" onclick="exportConfig()">⬇ Export Config</button>
         <button class="btn-secondary export-btn" onclick="importFile('vtxctlr')">⬆ Import VTXCTLR Config</button>
+        <button class="btn-secondary export-btn" onclick="importFile('betaflight')">⬆ Import Betaflight VTX Table</button>
       </div>
 
       <div class="config-save-bar">
