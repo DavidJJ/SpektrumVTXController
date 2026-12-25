@@ -7,8 +7,9 @@ between.
 With an SRXL2 receiver the controller also sends the VTX settings back to the radio as telemetry.
 
 Band, channel, frequency, power level, and VTX and receiver link status are shown on the onboard OLED. A Wi-Fi web UI
-shows what the VTX reports and lets you set the band, channel and power, edit the frequency table and power mapping,
-pick the VTX protocol and receiver type, set up Wi-Fi, and back up or restore the configuration.
+at `http://srxl-vtx-ctrl.local` shows what the VTX reports and lets you set the band, channel and power, edit the
+frequency table and power mapping, pick the VTX protocol and receiver type, set up Wi-Fi, and import, export or back up
+the configuration.
 
 ## Supported Hardware
 
@@ -161,7 +162,8 @@ pick a scenario: `connected`, `no-vtx`, `rejected`, `slow`, `tramp-pit`, `no-rx`
 platformio device monitor
 ```
 
-The board prints its IP address on boot. The OLED also shows it for 10 seconds (see [OLED](#oled)).
+The board prints its IP address and `http://<hostname>.local` address on boot. The OLED also shows the IP for 10
+seconds (see [OLED](#oled)).
 
 For receiver bus diagnostics, flash the debug build. Once a second it prints the receiver type and link state, frame
 and error counters (bad CRC, overflow), handshakes, polls and telemetry replies:
@@ -226,27 +228,30 @@ which macOS, iOS, Windows 10+ and Linux with Avahi resolve; some Android browser
 
 The name follows the hotspot name: lowercased, with spaces and other characters turned into hyphens, so a hotspot
 called `My Quad #2` is at `http://my-quad-2.local`. The WIFI tab shows the current one. Give each controller its own
-hotspot name if several share a network. The page updates live; the dot in the
-top-right corner is green while the VTX is answering.
+hotspot name if several share a network.
+
+The page updates live; the dot in the top-right corner is green while the VTX is answering.
 
 ### VTX tab
 
 - **Reported by VTX:** the frequency, power and pit mode the VTX itself reports, the protocol version (for example
   `SA V2.1`), and the receiver status.
-- **Sync line:** whether the VTX confirmed the last change (✓), is still being sent it (⏳), or rejected it (✗).
+- **Sync line:** whether the VTX confirmed the last change (✓), is still being sent it (⏳), or rejected it (✗). It
+  also shows why a change wasn't sent at all, such as a channel with no frequency set or a lost connection.
 - **Configured Settings:** pick a band, channel and power level and press **Apply Settings**. This takes effect at
-  once (no restart), is saved, and waits for the VTX to confirm.
+  once (no restart) and is saved; follow its progress in the sync line.
 
 ### WIFI tab
 
-- **Access Point:** the hotspot's name, password (8–63 characters, or blank for an open network) and Wi-Fi channel,
-  plus the hotspot's address and `.local` hostname. **Save Settings** restarts the controller; a new name also changes
-  the hostname.
+Two tabs, **Access Point** and **WiFi Client**, pick how the controller runs its Wi-Fi.
+
+- **Access Point:** the hotspot's name, password (8–63 characters, or blank for an open network) and Wi-Fi channel
+  (default 9), plus the hotspot's address and `.local` hostname. **Save Settings** restarts the controller; a new name
+  also changes the hostname.
 - **WiFi Client:** **Scan** lists nearby networks; tap one, enter its password and press **Save & Connect**. The
   controller restarts and joins that network. The IP address it gets is shown on the OLED, the serial monitor and the
-  connection card, along with the `.local` hostname, which keeps the hotspot's name.
-  If it can't connect within 15 seconds, it falls back to its hotspot (with the Access Point settings), so you can
-  always get back in.
+  connection card, along with the `.local` hostname, which keeps the hotspot's name. If it can't connect within 15
+  seconds, it falls back to its hotspot (with the Access Point settings), so you can always get back in.
 
 ### CONFIG tab
 
@@ -260,10 +265,10 @@ top-right corner is green while the VTX is answering.
 - **Power Levels:** Spektrum → VTX power mapping, see [Power mapping](#power-mapping).
 - **Import-Export:** **Export Config** downloads the saved config as `spektrum-vtx-config.json`. Wi-Fi settings
   (including passwords, in plain text) are left out unless you tick **Include Wi-Fi settings**. **Import VTXCTLR
-  Config** restores such a file; Wi-Fi settings are only changed if the file includes them. The export is also available
-  from `GET /api/export` (add `?wifi=1` for the Wi-Fi fields). **Import Betaflight VTX Table** loads a Betaflight
-  `vtx_table` JSON file: bands with letters F, R, E, B or A replace those rows of the frequency table, and its power
-  levels fill in the power map as a best guess. Check the power map afterwards.
+  Config** restores such a file; Wi-Fi settings are only changed if the file includes them. The export is also
+  available from `GET /api/export` (add `?wifi=1` for the Wi-Fi fields). **Import Betaflight VTX Table** loads a
+  Betaflight `vtx_table` JSON file: bands with letters F, R, E, B or A replace those rows of the frequency table, and
+  its power levels fill in the power map as a best guess. Check the power map afterwards.
 
 Edits to the frequency table and power map are saved as you make them.
 
@@ -297,6 +302,10 @@ so your network setup stays as it is.
   its Bind/Prog/SRXL2 port (SRXL2) or a satellite's grey data wire, and the **Receiver** setting.
 - **Can't find the web UI:** press the boot button to show the Wi-Fi screen. If client mode failed, the controller is
   back on its hotspot.
+- **`.local` address doesn't open:** use the IP instead (`http://192.168.1.1` on the hotspot). Some Android browsers
+  and VPN clients don't resolve `.local` names, and a renamed hotspot changes the name (see [Web UI](#web-ui)).
+- **Hotspot keeps dropping out:** try another Wi-Fi channel on the WIFI tab. The default is 9, but a controller that
+  saved its settings before that change keeps its old channel (3) until you pick a new one.
 
 ## Band & Power Indices
 
