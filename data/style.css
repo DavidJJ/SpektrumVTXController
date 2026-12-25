@@ -566,6 +566,8 @@ body {
 .sheet-title        { font-size: 18px; font-weight: 700; color: var(--white); }
 .sheet-title-center { text-align: center; }
 .sheet-center       { align-items: center; }
+/* Centre the icon and text, but keep the buttons full width */
+.sheet-center .sheet-btn-group { align-self: stretch; }
 
 .sheet-desc {
   font-size: 14px;
