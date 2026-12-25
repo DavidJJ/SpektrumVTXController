@@ -188,6 +188,8 @@ bool SmartAudio::isNativeChannel(uint8_t band, uint8_t channel, uint16_t freqMhz
 #ifndef UNIT_TEST
 #include <Arduino.h>
 #include <driver/uart.h>
+#include <driver/gpio.h>
+#include "hal/gpio_ll.h"
 #include "pins.h"
 
 // SA is a single-wire half-duplex bus; TX and RX pins are both tied to the VTX wire.
@@ -203,6 +205,18 @@ static void logHexPacket(const char* label, const uint8_t* buf, size_t len) {
 
 void SmartAudio::begin() {
     saSerial.begin(4800, SERIAL_8N2, PIN_VTXOUTPUT_RX, PIN_VTXOUTPUT_TX);
+    // TX is bridged to RX and the VTX wire. A push-pull TX idling high holds
+    // the wire at 3.3 V and an AKK Race Ranger can't reply over it at all, so
+    // TX is open-drain (released) except while we transmit; see transact().
+    gpio_ll_od_enable(&GPIO, PIN_VTXOUTPUT_TX);
+    // No pull resistors on the wire. Measured on the AKK: with no pull 5/5
+    // replies decoded, with the internal pull-up or pull-down 0/6 each (the
+    // same bytes corrupted every time). uart_set_pin() enables the RX pull-up
+    // by default, so clear it explicitly.
+    for (int pin : {PIN_VTXOUTPUT_RX, PIN_VTXOUTPUT_TX}) {
+        gpio_pullup_dis(static_cast<gpio_num_t>(pin));
+        gpio_pulldown_dis(static_cast<gpio_num_t>(pin));
+    }
 }
 
 bool SmartAudio::transact(const uint8_t* frame, size_t frame_len, SaSettings& out) {
@@ -214,10 +228,12 @@ bool SmartAudio::transact(const uint8_t* frame, size_t frame_len, SaSettings& ou
     // reply of "AA 55 09 06 27 01 08 17 1D .." arrived as "AA 55 C8 27 40 E8 D4 F9".
     // STM32 (Betaflight) only checks the first stop bit, which is why it works there.
     uart_set_stop_bits(SA_UART, UART_STOP_BITS_2);
+    gpio_ll_od_disable(&GPIO, PIN_VTXOUTPUT_TX);  // drive the wire while sending
     // The line must be low before a frame; a 0x00 lead-in byte does that (TBS spec).
     saSerial.write(static_cast<uint8_t>(0x00));
     saSerial.write(frame, frame_len);
     saSerial.flush();
+    gpio_ll_od_enable(&GPIO, PIN_VTXOUTPUT_TX);   // release it for the reply
     uart_set_stop_bits(SA_UART, UART_STOP_BITS_1);
 
     // Our TX bytes echo back on RX ahead of the reply; findReply skips them.
