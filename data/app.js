@@ -384,6 +384,10 @@ async function loadWifiStatus() {
     document.getElementById('connIp').textContent = w.connected ? w.ip : '—';
     document.getElementById('connGw').textContent = w.connected ? w.gateway : '—';
     if (!w.connected) document.getElementById('apAddressVal').textContent = w.ip;
+    // Named after the hotspot in both modes (Bonjour/mDNS)
+    var host = w.hostname ? w.hostname + '.local' : '—';
+    document.getElementById('apHostVal').textContent = host;
+    document.getElementById('connHost').textContent  = host;
   } catch (err) {
     console.warn('loadWifiStatus failed');
   }

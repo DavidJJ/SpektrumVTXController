@@ -1,15 +1,32 @@
 #include "WiFiMgr.h"
 #include <WiFi.h>
+#include <ESPmDNS.h>
+#include "Hostname.h"
 
 // Hotspot address, instead of the ESP32 default 192.168.4.1. Phones on the
 // hotspot get leases from the same /24.
 static const IPAddress AP_IP(192, 168, 1, 1);
 static const IPAddress AP_SUBNET(255, 255, 255, 0);
 
+static void startMdns(const char* hostname) {
+    if (!MDNS.begin(hostname)) {
+        log_e("mDNS failed to start; use the IP address");
+        return;
+    }
+    // Lets Bonjour browsers (Safari's Bonjour list, dns-sd -B _http._tcp) find it
+    MDNS.addService("http", "tcp", 80);
+}
+
 bool WiFiMgr::begin(const char* staSsid, const char* staPass,
                     const char* apSsid,  const char* apPass, uint8_t apChannel,
                     bool forceAp, uint32_t timeoutMs) {
+    // Named after the hotspot in both modes, so http://<hotspot-name>.local
+    // works whether the controller runs its hotspot or joined another network.
+    // Also the DHCP hostname the router sees.
+    hostnameFromSsid(apSsid, mHostname);
+
     if (!forceAp && staSsid && staSsid[0] != '\0') {
+        WiFi.setHostname(mHostname);  // must precede WiFi.mode() to reach DHCP
         WiFi.mode(WIFI_STA);
         // Reduce TX power — required for stable connections on this board
         WiFi.setTxPower(WIFI_POWER_13dBm);
@@ -26,6 +43,7 @@ bool WiFiMgr::begin(const char* staSsid, const char* staPass,
         mIsStation = true;
         strncpy(mIp,   WiFi.localIP().toString().c_str(), sizeof(mIp)   - 1);
         strncpy(mSsid, staSsid,                           sizeof(mSsid) - 1);
+        startMdns(mHostname);
         return true;
     }
 
@@ -58,5 +76,6 @@ bool WiFiMgr::begin(const char* staSsid, const char* staPass,
     strncpy(mIp,   WiFi.softAPIP().toString().c_str(), sizeof(mIp)   - 1);
     strncpy(mSsid, finalSsid,                          sizeof(mSsid) - 1);
     mIsStation = false;
+    startMdns(mHostname);
     return false;
 }

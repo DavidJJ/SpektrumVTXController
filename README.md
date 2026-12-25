@@ -178,7 +178,7 @@ platformio test --environment native
 ## First-Time Setup
 
 1. Out of the box the board runs its own open hotspot, **SRXL-VTX-CTRL** (Wi-Fi channel 9).
-2. Connect to that network from a phone or laptop and open `http://192.168.1.1`.
+2. Connect to that network from a phone or laptop and open `http://srxl-vtx-ctrl.local` (or `http://192.168.1.1`).
 3. Under **CONFIG**, pick the **VTX Protocol** and **Receiver** and press **Save Config** (the controller restarts if
    either changed). Then set the frequency table and power mapping for your VTX, or import them (see
    [Known VTX profiles](#known-vtx-profiles)).
@@ -219,8 +219,14 @@ The blue LED is on while the receiver link is up, and off when nothing is heard 
 
 ## Web UI
 
-Open `http://192.168.1.1` on the hotspot, or the IP shown on the OLED in client mode. The page updates live; the dot
-in the top-right corner is green while the VTX is answering.
+Open `http://srxl-vtx-ctrl.local`, in hotspot or client mode. The controller announces that name over Bonjour (mDNS),
+which macOS, iOS, Windows 10+ and Linux with Avahi resolve; some Android browsers don't, so use the IP there:
+`http://192.168.1.1` on the hotspot, or the IP shown on the OLED in client mode.
+
+The name follows the hotspot name: lowercased, with spaces and other characters turned into hyphens, so a hotspot
+called `My Quad #2` is at `http://my-quad-2.local`. The WIFI tab shows the current one. Give each controller its own
+hotspot name if several share a network. The page updates live; the dot in the
+top-right corner is green while the VTX is answering.
 
 ### VTX tab
 
@@ -232,10 +238,12 @@ in the top-right corner is green while the VTX is answering.
 
 ### WIFI tab
 
-- **Access Point:** the hotspot's name, password (8–63 characters, or blank for an open network) and Wi-Fi channel.
-  **Save Settings** restarts the controller.
+- **Access Point:** the hotspot's name, password (8–63 characters, or blank for an open network) and Wi-Fi channel,
+  plus the hotspot's address and `.local` hostname. **Save Settings** restarts the controller; a new name also changes
+  the hostname.
 - **WiFi Client:** **Scan** lists nearby networks; tap one, enter its password and press **Save & Connect**. The
-  controller restarts and joins that network. The IP address it gets is shown on the OLED and the serial monitor.
+  controller restarts and joins that network. The IP address it gets is shown on the OLED, the serial monitor and the
+  connection card, along with the `.local` hostname, which keeps the hotspot's name.
   If it can't connect within 15 seconds, it falls back to its hotspot (with the Access Point settings), so you can
   always get back in.
 

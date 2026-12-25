@@ -351,19 +351,6 @@ body {
 .mode-info-row  { display: flex; align-items: flex-start; gap: 10px; }
 .mode-info-text { font-size: 13px; color: var(--gray); line-height: 1.5; }
 
-/* ── Info Row ── */
-.info-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-top: 10px;
-  font-size: 13px;
-  color: var(--gray);
-  border-top: 1px solid var(--border);
-  margin-top: 4px;
-}
-.info-row strong { color: var(--white); }
-
 /* ── Network List ── */
 .card-header-row {
   display: flex;
@@ -417,6 +404,7 @@ body {
 /* ── Connection Status Card ── */
 .conn-status-card { margin-top: 0; }
 .conn-details { margin-top: 10px; }
+.ap-details   { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
 .conn-detail-row {
   display: flex;
   justify-content: space-between;

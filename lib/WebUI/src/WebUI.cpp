@@ -3,6 +3,7 @@
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <WiFi.h>
+#include "Hostname.h"
 
 static AsyncWebServer    server(80);
 static AsyncEventSource  sEvents("/api/events");
@@ -221,8 +222,13 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
     });
 
     // ── GET /api/wifi — current connection, for the WiFi tab ─────────
-    server.on("/api/wifi", HTTP_GET, [](AsyncWebServerRequest* req) {
+    server.on("/api/wifi", HTTP_GET, [cfg](AsyncWebServerRequest* req) {
         JsonDocument doc;
+        // Same rule WiFiMgr used to start mDNS; a renamed hotspot only takes
+        // effect after the restart that saving it triggers
+        char hostname[HOSTNAME_MAX_LEN + 1];
+        hostnameFromSsid(cfg->apSsid, hostname);
+        doc["hostname"]  = hostname;
         const bool sta = (WiFi.getMode() & WIFI_STA) && WiFi.status() == WL_CONNECTED;
         doc["mode"]      = sta ? "client" : "ap";
         doc["connected"] = sta;

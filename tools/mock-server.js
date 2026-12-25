@@ -212,6 +212,13 @@ function serveStatic(res, urlPath) {
   });
 }
 
+// Same rule as hostnameFromSsid() in lib/Config/src/Hostname.cpp
+function hostnameFromSsid(ssid) {
+  const h = String(ssid || '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 63).replace(/-+$/, '');
+  return h || 'srxl-vtx-ctrl';
+}
+
 let scanReadyAt = 0;
 const NETWORKS = [
   { ssid: 'HangarNet', rssi: -48, secure: true, authMode: 'WPA2' },
@@ -317,10 +324,11 @@ const server = http.createServer(async (req, res) => {
 
     case 'GET /api/wifi': {
       const sta = cfg.wifiMode === 'client' && !!cfg.wifiSsid;
+      const hostname = hostnameFromSsid(cfg.apSsid);
       return send(res, 200, sta
-        ? { mode: 'client', connected: true, ssid: cfg.wifiSsid, ip: '192.168.1.42',
+        ? { hostname, mode: 'client', connected: true, ssid: cfg.wifiSsid, ip: '192.168.1.42',
             gateway: '192.168.1.1', rssi: -48 }
-        : { mode: 'ap', connected: false, ssid: cfg.apSsid, ip: '192.168.1.1' });
+        : { hostname, mode: 'ap', connected: false, ssid: cfg.apSsid, ip: '192.168.1.1' });
     }
   }
 

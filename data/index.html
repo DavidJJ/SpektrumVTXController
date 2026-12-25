@@ -143,9 +143,9 @@
                 <option value="13">Ch 13</option>
               </select>
             </div>
-            <div class="info-row">
-              <span>📶</span>
-              <span>AP Address: <strong id="apAddressVal">192.168.1.1</strong></span>
+            <div class="conn-details ap-details">
+              <div class="conn-detail-row"><span>AP Address</span><span id="apAddressVal">192.168.1.1</span></div>
+              <div class="conn-detail-row"><span>Hostname</span><span id="apHostVal">srxl-vtx-ctrl.local</span></div>
             </div>
           </div>
           <button class="btn-primary tab-action" onclick="saveWifiSettings()">💾 Save Settings</button>
@@ -197,6 +197,7 @@
         <div class="conn-details">
           <div class="conn-detail-row"><span>IP Address</span><span id="connIp">—</span></div>
           <div class="conn-detail-row"><span>Gateway</span><span id="connGw">—</span></div>
+          <div class="conn-detail-row"><span>Hostname</span><span id="connHost">—</span></div>
         </div>
       </div>
     </section>
