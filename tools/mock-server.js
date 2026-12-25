@@ -24,7 +24,7 @@ const PORT = Number(arg('port', 8080));
 // ── Config (VtxConfig::loadDefaults) ────────────────────────────────
 const cfg = {
   wifiMode: 'ap', wifiSsid: '', wifiPass: '',
-  apSsid: 'SRXL-VTX-CTRL', apPass: '', apChannel: 3,
+  apSsid: 'SRXL-VTX-CTRL', apPass: '', apChannel: 9,
   band: 1, channel: 0, powerLevel: 3,
   protocol: 'smartaudio', receiver: 'auto',
   freqTable: [

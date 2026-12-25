@@ -177,7 +177,7 @@ platformio test --environment native
 
 ## First-Time Setup
 
-1. Out of the box the board runs its own open hotspot, **SRXL-VTX-CTRL** (Wi-Fi channel 3).
+1. Out of the box the board runs its own open hotspot, **SRXL-VTX-CTRL** (Wi-Fi channel 9).
 2. Connect to that network from a phone or laptop and open `http://192.168.4.1`.
 3. Under **CONFIG**, pick the **VTX Protocol** and **Receiver** and press **Save Config** (the controller restarts if
    either changed). Then set the frequency table and power mapping for your VTX, or import them (see
