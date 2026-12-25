@@ -4,8 +4,11 @@ Translates the VTX settings from a Spektrum radio's VTX menu into SmartAudio or 
 an analog FPV video transmitter's band, channel, power and pit mode from the radio, with no flight controller in
 between.
 
-Channel, band, power level, and link status are shown on the onboard OLED. A Wi-Fi web UI lets you configure the
-frequency table, Wi-Fi credentials, and active channel/power.
+With an SRXL2 receiver the controller also sends the VTX settings back to the radio as telemetry.
+
+Band, channel, frequency, power level, and VTX and receiver link status are shown on the onboard OLED. A Wi-Fi web UI
+shows what the VTX reports and lets you set the band, channel and power, edit the frequency table and power mapping,
+pick the VTX protocol and receiver type, set up Wi-Fi, and back up or restore the configuration.
 
 ## Supported Hardware
 
@@ -138,13 +141,33 @@ platformio run --target uploadfs
 
 Do this once after first flash, and again any time files in `data/` change.
 
+### Preview the web UI without a board
+
+`tools/mock-server.js` serves `data/` with a fake controller API (Node 18+, no install step):
+
+```bash
+node tools/mock-server.js                      # http://localhost:8080/
+node tools/mock-server.js --scenario rejected --port 9000
+```
+
+Files are read from `data/` on every request, so edits show up on refresh. Applying VTX settings, Wi-Fi scans, saving
+and restarts all behave like the firmware. To show other states, e.g. for screenshots, open `/mock` and pick a scenario:
+`connected`, `no-vtx`, `rejected`, `slow`, `tramp-pit`, `no-rx` or `unreachable`.
+
 ### Monitor serial output
 
 ```bash
 platformio device monitor
 ```
 
-The board prints its IP address on boot. The OLED also shows it for ~1.5 seconds.
+The board prints its IP address on boot. The OLED also shows it for 10 seconds (see [OLED](#oled)).
+
+For receiver bus diagnostics, flash the debug build. Once a second it prints the receiver type and link state, frame
+and error counters (bad CRC, overflow), handshakes, polls and telemetry replies:
+
+```bash
+platformio run -e debug_srxl2 --target upload && platformio device monitor
+```
 
 ### Run unit tests (host, no hardware needed)
 
@@ -154,25 +177,117 @@ platformio test --environment native
 
 ## First-Time Setup
 
-1. On first boot with no saved Wi-Fi credentials, the board starts a hotspot named **VTXController-Setup**.
-2. Connect to that network from a phone or laptop.
-3. Open `http://192.168.4.1` in a browser.
-4. Enter your Wi-Fi SSID and password, set your frequency table if needed, and click **Save & Restart**.
-5. The board reboots and connects to your network. The IP address is shown on the OLED and serial monitor.
+1. Out of the box the board runs its own open hotspot, **SRXL-VTX-CTRL** (Wi-Fi channel 3).
+2. Connect to that network from a phone or laptop and open `http://192.168.4.1`.
+3. Under **CONFIG**, pick the **VTX Protocol** and **Receiver** and press **Save Config** (the controller restarts if
+   either changed). Then set the frequency table and power mapping for your VTX, or import them (see
+   [Known VTX profiles](#known-vtx-profiles)).
+4. Optional: under **WIFI**, give the hotspot a password, or switch to **WiFi Client** to join your own network (see
+   [Web UI](#web-ui)).
+
+The hotspot is all you need at the field. Client mode is handy on the bench.
+
+## Using the Controller
+
+Once it is set up, change the band, channel, power or pit mode in your radio's VTX menu. The controller sends the
+change to the VTX, reads the VTX's settings back to confirm, and retries if they don't match. It also re-reads the VTX
+every second, so a VTX that is unplugged or powered later is picked up on its own.
+
+- A channel whose slot in the frequency table is empty is ignored; the VTX stays where it is.
+- The power level is sent as the value in the power map (see [Power mapping](#power-mapping)).
+- Pit mode depends on the VTX: SmartAudio v1 has none, SmartAudio v2.0 can leave pit mode but not enter it, and
+  SmartAudio v2.1 and IRC Tramp can do both.
+- A change from the web UI holds until the radio sends a new one. With an SRXL2 receiver, the radio's current setting
+  is only applied again when you change it in the radio.
+
+### OLED
+
+For the first 10 seconds after boot the OLED shows the Wi-Fi network name and IP address. After that it shows the
+status screen:
+
+```
+R1  5658MHz      band + channel, and its frequency from the table
+P:3 VTX:OK       Spektrum power level, and whether the VTX answers (VTX:-- = no reply)
+SRXL2:OK         receiver type (SRXL2, SAT, or RX while detecting) and whether it is sending
+```
+
+Press the **boot button** to switch between the status screen and the Wi-Fi screen.
+
+### LED
+
+The blue LED is on while the receiver link is up, and off when nothing is heard from the receiver.
 
 ## Web UI
 
-Open `http://<device-ip>/` in a browser.
+Open `http://192.168.4.1` on the hotspot, or the IP shown on the OLED in client mode. The page updates live; the dot
+in the top-right corner is green while the VTX is answering.
 
-- **Active Channel** — set band (0–4), channel (0–7), and power level (0–6) manually
-- **Wi-Fi Credentials** — update SSID and password
-- **Frequency Table** — edit the full 5×8 MHz table; rows are bands (Fatshark / Race / E / B / A), columns are channels
-  1–8
-- **Backup** (CONFIG tab) — **Export Config** downloads the saved config as `spektrum-vtx-config.json`. Wi-Fi
-  settings (including passwords, in plain text) are left out unless you tick **Include Wi-Fi settings**. The same
-  file is available from `GET /api/export` (add `?wifi=1` for the Wi-Fi fields)
+### VTX tab
 
-Clicking **Save & Restart** writes the config to flash and reboots the device.
+- **Reported by VTX:** the frequency, power and pit mode the VTX itself reports, the protocol version (for example
+  `SA V2.1`), and the receiver status.
+- **Sync line:** whether the VTX confirmed the last change (✓), is still being sent it (⏳), or rejected it (✗).
+- **Configured Settings:** pick a band, channel and power level and press **Apply Settings**. This takes effect at
+  once (no restart), is saved, and waits for the VTX to confirm.
+
+### WIFI tab
+
+- **Access Point:** the hotspot's name, password (8–63 characters, or blank for an open network) and Wi-Fi channel.
+  **Save Settings** restarts the controller.
+- **WiFi Client:** **Scan** lists nearby networks; tap one, enter its password and press **Save & Connect**. The
+  controller restarts and joins that network. The IP address it gets is shown on the OLED and the serial monitor.
+  If it can't connect within 15 seconds, it falls back to its hotspot (with the Access Point settings), so you can
+  always get back in.
+
+### CONFIG tab
+
+- **Receiver:** Auto, SRXL2 or Spektrum satellite (see
+  [Spektrum satellite instead of SRXL2](#spektrum-satellite-instead-of-srxl2)).
+- **VTX Protocol:** SmartAudio or IRC Tramp. A receiver or protocol change only takes effect after **Save Config**,
+  which restarts the controller.
+- **Frequencies | Power Levels:** two tabs on one card switch between the frequency table and the power mapping.
+- **Frequencies:** 5 Spektrum bands (F, R, E, B, A) × 8 channels. Tap a slot to edit its frequency
+  (5000–5999 MHz), add one, or delete it to leave it empty (an empty slot is ignored).
+- **Power Levels:** Spektrum → VTX power mapping, see [Power mapping](#power-mapping).
+- **Import-Export:** **Export Config** downloads the saved config as `spektrum-vtx-config.json`. Wi-Fi settings
+  (including passwords, in plain text) are left out unless you tick **Include Wi-Fi settings**. **Import VTXCTLR
+  Config** restores such a file; Wi-Fi settings are only changed if the file includes them. The export is also available
+  from `GET /api/export` (add `?wifi=1` for the Wi-Fi fields). **Import Betaflight VTX Table** loads a Betaflight
+  `vtx_table` JSON file: bands with letters F, R, E, B or A replace those rows of the frequency table, and its power
+  levels fill in the power map as a best guess. Check the power map afterwards.
+
+Edits to the frequency table and power map are saved as you make them.
+
+### Power mapping
+
+The radio only sends a Spektrum power level (0–7), so each level needs the value your VTX expects:
+
+| Protocol             | Value to enter                                             |
+|----------------------|------------------------------------------------------------|
+| SmartAudio v1 / v2.0 | Power index from the VTX's power table (0, 1, 2, 3…)       |
+| SmartAudio v2.1      | Power in dBm (for example 14 = 25 mW, 20 = 100 mW)         |
+| IRC Tramp            | Power in mW (25, 100, 200…)                                |
+
+The **Label** is only for display (on the VTX tab and the power chip). It is also read as mW for the telemetry sent
+back to the radio, so write it as `25`, `100mW`, `1W` or `Off`.
+
+### Known VTX profiles
+
+`known-vtxs/` holds ready-made configs (frequency table, power map and protocol) for VTXs that have been tested with
+the controller: AKK Race Ranger, Eachine Nano V2, Emax (older EZ Pilot Pro VTX), IRC Tramp Panda, Matek VTX-HV and
+Pandarc Mini X. Load one with **CONFIG → Import-Export → Import VTXCTLR Config**. They don't contain Wi-Fi settings,
+so your network setup stays as it is.
+
+## Troubleshooting
+
+- **OLED shows `VTX:--`:** check the protocol under CONFIG, the wiring to the VTX's SmartAudio/Tramp pad, the common
+  ground, and that the VTX is powered (some, like the AKK Race Ranger, need battery voltage rather than 5 V).
+- **Garbled or missing VTX replies after reflashing the controller:** power-cycle the VTX. Some (Emax) get stuck until
+  they are.
+- **OLED shows `RX:--` or `SRXL2:--`:** check that the receiver is bound and the radio is on, the receiver wire goes to
+  its Bind/Prog/SRXL2 port (SRXL2) or a satellite's grey data wire, and the **Receiver** setting.
+- **Can't find the web UI:** press the boot button to show the Wi-Fi screen. If client mode failed, the controller is
+  back on its hotspot.
 
 ## Band & Power Indices
 
@@ -197,6 +312,10 @@ Power levels follow the Spektrum power index:
 | 4     | 100–299 mW |
 | 5     | 300–600 mW |
 | 6     | 601 mW+    |
+| 7     | Manual     |
+
+The web UI's **Apply Settings** offers levels 0–6. Level 7 comes only from the radio and uses whatever value the power
+map gives it.
 
 ## License
 

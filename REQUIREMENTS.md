@@ -19,6 +19,9 @@ UI).
 - Select the receiver type (Auto, SRXL2, Satellite) in the web UI; Auto detects it from the traffic on the wire
 - Translate and send commands to a connected VTX via a second UART (GPIO3 TX / GPIO4 RX, half-duplex), using the
   protocol selected in the web UI: SmartAudio or IRC Tramp
+- Set band, channel, power level and pit mode (where the VTX supports it), read the VTX's settings back to confirm
+  each change, and retry until they match
+- Report the VTX settings back to the radio as SRXL2 telemetry
 - Display current band, channel, frequency, power level, VTX link status and receiver link status on the 72×40 OLED
 - Serve a Wi-Fi web interface (access point, or client on an existing network) for:
     - Configuring the full VTX channel frequency table
