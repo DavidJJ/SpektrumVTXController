@@ -17,6 +17,7 @@ platformio run                   # Build
 platformio run --target upload   # Build and flash to device
 platformio run --target clean    # Clean build artifacts
 platformio test                  # Run unit tests
+node tools/mock-server.js        # Serve data/ web UI with a fake API on :8080 (/mock switches scenarios)
 ```
 
 ## Hardware
@@ -48,4 +49,5 @@ PlatformIO convention: reusable drivers/components go in `lib/<ComponentName>/sr
 - SRXL2 runs in its own FreeRTOS task `srxl2` (priority 12, above AsyncTCP's 10; 4 KB stack), which owns UART0 and replies to polls/handshakes immediately. `loop()` talks to it only through `takeVtxCommand()`, `setTelemetry()`, `rxType()`, `rxLinked()` and `printDebug()`. **Never log from the task**: a USB CDC write can block for ~2 s when a host is attached but not reading. The chip is single-core, so the task must block (`vTaskDelay`) every iteration or it starves everything below it
 - The same `srxl2` task also reads a Spektrum satellite / SRXL v1 on GPIO0/1 (`lib/Srxl2/src/SpektrumSat.*`, receive only). `RxDetect` decides SRXL2 vs satellite and gates every transmit: Auto stays silent 500 ms (a satellite takes falling edges in its first 200 ms as bind pulses), then announces SRXL2 but switches to satellite for good when 16-byte frames appear. Satellite VTX words are `0xE000E000`-marked servo words 6-7 of phase-0 frames, sent ~4× on change only; never trust the system byte (external remotes have none, DSMX sats on DSM2 links report `B2`)
 - SRXL2 bring-up facts: the receiver's port 0 (Bind/Prog/SRXL2) is the bus; GPIO0 and GPIO1 are bridged to its single wire; we use device ID `0x80` because only a low-nibble-0 device announces itself; the telemetry `powerDec` field is little-endian
+- **Whenever a backend endpoint changes, update `tools/mock-server.js` in the same change.** It fakes every route in `lib/WebUI/src/WebUI.cpp` (and the SSE `state` fields from `serializeState()`, and the config fields from `VtxConfig`) so the web UI can run without a board. A route added, removed or renamed, a field added to or dropped from its JSON, a changed status code or a new validation rule must be mirrored there, or the mock silently drifts from the firmware
 - A global gitignore with a bare `lib` pattern (common in Python templates) hides this repo's `lib/`; use `git add -f` for new files there
