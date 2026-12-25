@@ -320,7 +320,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, sta
         ? { mode: 'client', connected: true, ssid: cfg.wifiSsid, ip: '192.168.1.42',
             gateway: '192.168.1.1', rssi: -48 }
-        : { mode: 'ap', connected: false, ssid: cfg.apSsid, ip: '192.168.4.1' });
+        : { mode: 'ap', connected: false, ssid: cfg.apSsid, ip: '192.168.1.1' });
     }
   }
 

@@ -1,6 +1,11 @@
 #include "WiFiMgr.h"
 #include <WiFi.h>
 
+// Hotspot address, instead of the ESP32 default 192.168.4.1. Phones on the
+// hotspot get leases from the same /24.
+static const IPAddress AP_IP(192, 168, 1, 1);
+static const IPAddress AP_SUBNET(255, 255, 255, 0);
+
 bool WiFiMgr::begin(const char* staSsid, const char* staPass,
                     const char* apSsid,  const char* apPass, uint8_t apChannel,
                     bool forceAp, uint32_t timeoutMs) {
@@ -45,6 +50,9 @@ bool WiFiMgr::begin(const char* staSsid, const char* staPass,
         log_e("softAP(%s) failed; falling back to open SRXL-VTX-CTRL", finalSsid);
         finalSsid = "SRXL-VTX-CTRL";
         WiFi.softAP(finalSsid, nullptr, ch);
+    }
+    if (!WiFi.softAPConfig(AP_IP, AP_IP, AP_SUBNET)) {
+        log_e("softAPConfig failed; hotspot stays on %s", WiFi.softAPIP().toString().c_str());
     }
     WiFi.setTxPower(WIFI_POWER_13dBm);
     strncpy(mIp,   WiFi.softAPIP().toString().c_str(), sizeof(mIp)   - 1);

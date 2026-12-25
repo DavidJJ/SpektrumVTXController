@@ -178,7 +178,7 @@ platformio test --environment native
 ## First-Time Setup
 
 1. Out of the box the board runs its own open hotspot, **SRXL-VTX-CTRL** (Wi-Fi channel 9).
-2. Connect to that network from a phone or laptop and open `http://192.168.4.1`.
+2. Connect to that network from a phone or laptop and open `http://192.168.1.1`.
 3. Under **CONFIG**, pick the **VTX Protocol** and **Receiver** and press **Save Config** (the controller restarts if
    either changed). Then set the frequency table and power mapping for your VTX, or import them (see
    [Known VTX profiles](#known-vtx-profiles)).
@@ -219,7 +219,7 @@ The blue LED is on while the receiver link is up, and off when nothing is heard 
 
 ## Web UI
 
-Open `http://192.168.4.1` on the hotspot, or the IP shown on the OLED in client mode. The page updates live; the dot
+Open `http://192.168.1.1` on the hotspot, or the IP shown on the OLED in client mode. The page updates live; the dot
 in the top-right corner is green while the VTX is answering.
 
 ### VTX tab
