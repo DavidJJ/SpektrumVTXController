@@ -4,7 +4,8 @@
 #include "pins.h"
 #include <stdio.h>
 
-static U8G2_SSD1306_72X40_ER_F_HW_I2C u8g2(U8G2_R2, U8X8_PIN_NONE,
+// R0 = the panel's native orientation; use U8G2_R2 to turn it 180°
+static U8G2_SSD1306_72X40_ER_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE,
                                              PIN_OLED_SCL, PIN_OLED_SDA);
 
 void Display::begin() {
