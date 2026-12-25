@@ -42,7 +42,7 @@
           <span class="live-sep" id="st-pit-sep" hidden>·</span>
           <span class="live-detail live-pit" id="st-pit" hidden>PIT</span>
           <span class="live-sep">·</span>
-          <span class="live-detail" id="st-srxl">SRXL —</span>
+          <span class="live-detail" id="st-srxl">RX —</span>
         </div>
         <div class="sync-line" id="st-sync"></div>
       </div>
@@ -205,6 +205,16 @@
 
     <!-- CONFIG Panel -->
     <section id="panel-config" class="panel">
+      <div class="card">
+        <div class="section-label">RECEIVER</div>
+        <select id="rxMode" onchange="saveProtocol()">
+          <option value="auto">Auto (SRXL2 or satellite)</option>
+          <option value="srxl2">SRXL2</option>
+          <option value="satellite">Spektrum satellite (listen only)</option>
+        </select>
+        <p class="config-hint">Auto listens first and switches to a satellite if one shows up. Choose satellite when tapping a satellite wire that also feeds a flight controller: the controller then never transmits.</p>
+      </div>
+
       <div class="card">
         <div class="section-label">VTX PROTOCOL</div>
         <select id="vtxProtocol" onchange="saveProtocol()">

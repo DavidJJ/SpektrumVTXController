@@ -34,6 +34,7 @@ struct DbgCounters {               // reset after every report
     unsigned framesOk, crcFails, vtxFrames, telemTx, handshakeTx;
     unsigned pollsForUs;           // CRC-valid control frames with replyID == us
     unsigned pollsSkipped;         // polls not answered because newer bytes were already buffered
+    unsigned satFrames, satVtx;    // satellite frames, and new VTX commands among them
     uint32_t replyLatencyMaxUs;    // worst poll parsed -> telemetry written
     uint8_t  sample[DBG_SAMPLE_LEN];   // last bytes dropped while hunting for sync
     uint8_t  sampleLen;
@@ -345,7 +346,8 @@ void Srxl2::sendTelemetry() {
     sendFrame(frame, len);
 }
 
-void Srxl2::begin() {
+void Srxl2::begin(RxMode mode) {
+    _detect.begin(mode, millis());
     srxlSerial.begin(115200, SERIAL_8N1, PIN_SRXL2_RX, PIN_SRXL2_TX);
     // TX is bridged to RX and the receiver's single wire, so it may only pull
     // low; a push-pull TX idling high would fight the receiver's replies.
@@ -369,10 +371,23 @@ void Srxl2::taskEntry(void* self) {
 }
 
 void Srxl2::run() {
+    uint8_t satFrame[SpektrumSat::FRAME_LEN];
     for (;;) {
-        while (srxlSerial.available()) processByte(srxlSerial.read());
-        const int16_t hs = handshakeDue(millis());
-        if (hs != NO_HANDSHAKE) sendHandshake(static_cast<uint8_t>(hs));
+        // Until RxDetect settles, every byte goes to both parsers
+        const uint32_t nowUs = micros();
+        while (srxlSerial.available()) {
+            const uint8_t b = srxlSerial.read();
+            if (_detect.wantsSat())   _satFramer.feed(b, nowUs);
+            if (_detect.wantsSrxl2()) processByte(b);
+        }
+        if (_detect.wantsSat() && _satFramer.poll(micros(), satFrame)) processSatFrame(satFrame);
+        // handshakeDue() keeps the link timers running even while we must
+        // stay silent; only the send is held back
+        const uint32_t now = millis();
+        if (_detect.wantsSrxl2()) {
+            const int16_t hs = handshakeDue(now);
+            if (hs != NO_HANDSHAKE && _detect.mayTransmit(now)) sendHandshake(static_cast<uint8_t>(hs));
+        }
         // Always block. On one core a priority-12 task that spins starves
         // everything below it. 1 ms is ~11 bytes at 115200 baud.
         vTaskDelay(1);
@@ -405,6 +420,7 @@ void Srxl2::processBuffer() {
     bool isVtx = false;
     Action action;
     if (crcOk) {
+        _detect.onSrxl2Frame();
         action = onFrame(_buf, _bufLen, millis());
         VtxPacket pkt;
         isVtx = parseVtx(_buf, _bufLen, &pkt);
@@ -419,13 +435,29 @@ void Srxl2::processBuffer() {
         DBG(if (action.kind == Action::TELEMETRY) dbg.pollsSkipped++);
         return;
     }
+    if (!_detect.mayTransmit(millis())) return;
     if (action.kind == Action::TELEMETRY) sendTelemetry();
     else                                  sendHandshake(action.dest);
+}
+
+void Srxl2::processSatFrame(const uint8_t* frame) {
+    // A 16-byte SRXL2 frame (e.g. a handshake reply) is not a satellite frame
+    if (frame[0] == SRXL2_SYNC && crcValid(frame, SpektrumSat::FRAME_LEN)) return;
+    const uint32_t now = millis();
+    _detect.onSatFrame(now);
+    if (_detect.type() != RxType::SATELLITE) return;
+    DBG(dbg.satFrames++);
+    VtxPacket pkt;
+    if (!SpektrumSat::parseVtx(frame, &pkt)) return;
+    if (!_satVtx.isNew(SpektrumSat::vtxWord(frame), now)) return;
+    xQueueOverwrite(sVtxQueue, &pkt);
+    DBG(dbg.satVtx++; dbgHex("sat VTX", frame, SpektrumSat::FRAME_LEN));
 }
 
 void Srxl2::printDebug() {
 #ifdef SRXL2_DEBUG
     static const char* const STATE_NAMES[] = {"startup", "announce", "listen", "running"};
+    static const char* const RX_NAMES[]    = {"detecting", "srxl2", "satellite"};
     DbgDump d;
     while (xQueueReceive(dbgDumps, &d, 0) == pdTRUE) dbgPrintHex(d.tag, d.data, d.len);
     const uint32_t now = millis();
@@ -435,10 +467,11 @@ void Srxl2::printDebug() {
     const DbgCounters c = dbg;
     dbg = {};
     SRXL2_UNLOCK();
-    log_i("[SRXL2 dbg] 1s: state=%s master=%02X bytes=%u frames=%u vtx=%u badCRC=%u unsynced=%u lenErr=%u overflow=%u hsTx=%u telemTx=%u polls=%u skipped=%u replyMaxUs=%u stackFree=%u",
-          STATE_NAMES[state() & 3], _masterId, c.bytesRx, c.framesOk, c.vtxFrames, c.crcFails,
+    log_i("[SRXL2 dbg] 1s: rx=%s state=%s master=%02X bytes=%u frames=%u vtx=%u badCRC=%u unsynced=%u lenErr=%u overflow=%u hsTx=%u telemTx=%u polls=%u skipped=%u replyMaxUs=%u satFrames=%u satVtx=%u stackFree=%u",
+          RX_NAMES[static_cast<uint8_t>(rxType()) % 3], STATE_NAMES[state() & 3], _masterId,
+          c.bytesRx, c.framesOk, c.vtxFrames, c.crcFails,
           c.unsynced, c.lenErrors, c.overflows, c.handshakeTx, c.telemTx, c.pollsForUs,
-          c.pollsSkipped, static_cast<unsigned>(c.replyLatencyMaxUs),
+          c.pollsSkipped, static_cast<unsigned>(c.replyLatencyMaxUs), c.satFrames, c.satVtx,
           static_cast<unsigned>(uxTaskGetStackHighWaterMark(sTask)));
     // Bytes that never line up with 0xA6 usually mean the port is not SRXL2
     // (wrong baud, inverted signal, or a different protocol).

@@ -1,10 +1,36 @@
 # SpektrumVTXController
 
-Translates Spektrum SRXL2 VTX control signals into SmartAudio commands, letting you control an analog FPV video
-transmitter directly from a Spektrum radio without proprietary hardware.
+Translates the VTX settings from a Spektrum radio's VTX menu into SmartAudio or IRC Tramp commands, so you can set
+an analog FPV video transmitter's band, channel, power and pit mode from the radio, with no flight controller in
+between.
 
 Channel, band, power level, and link status are shown on the onboard OLED. A Wi-Fi web UI lets you configure the
 frequency table, Wi-Fi credentials, and active channel/power.
+
+## Supported Hardware
+
+### Spektrum receivers
+
+| Receiver                                   | Status         | Notes                                                    |
+|--------------------------------------------|----------------|----------------------------------------------------------|
+| SRXL2 receivers                            | Supported      | VTX telemetry goes back to the radio                     |
+| DSMX satellites (remote receivers)         | Supported      | Listen only                                              |
+| DSM2 satellites                            | Supported      | Listen only                                              |
+| SRXL (v1, bi-directional), e.g. SPM4649T   | In theory      | Sends the same frames as a satellite, and Spektrum's SPMVT1000 tapped it the same way, so it should work like one. Not yet tested with this controller. No telemetry back to the radio. |
+
+Satellites were bench-tested with a DSMX and a DSM2 satellite. The decoder was also checked against captures at
+11 ms and 22 ms, in 1024 and 2048 mode, from internal and external satellites. All of them use the same pins. **Config → Receiver** set to **Auto** works out which one is connected. See
+[Spektrum satellite instead of SRXL2](#spektrum-satellite-instead-of-srxl2).
+
+### Video transmitters
+
+| VTX protocol                 | Status      |
+|------------------------------|-------------|
+| SmartAudio (v1, v2 and v2.1) | Supported   |
+| IRC Tramp                    | Supported   |
+| OpenVTX, HDZero              | Planned     |
+
+Pick the protocol under **Config → VTX Protocol**.
 
 ## Hardware
 
@@ -15,8 +41,8 @@ OLED — [AliExpress listing](https://www.aliexpress.us/item/3256807743067544.ht
 
 | GPIO | Function                                           |
 |------|----------------------------------------------------|
-| 0    | SRXL2 RX (UART0, 115200 baud)                      |
-| 1    | SRXL2 TX (UART0) — telemetry back to the receiver  |
+| 0    | Receiver RX (UART0, 115200 baud): SRXL2 or satellite |
+| 1    | Receiver TX (UART0): SRXL2 telemetry; idle for a satellite |
 | 3    | VTX TX (UART1; SmartAudio 4800 / Tramp 9600 baud)  |
 | 4    | VTX RX (UART1)                                     |
 | 5    | OLED SDA                                      |
@@ -27,7 +53,7 @@ OLED — [AliExpress listing](https://www.aliexpress.us/item/3256807743067544.ht
 ### Wiring
 
 ```
-GPIO1 (TX) ──┬──── Spektrum receiver SRXL2 signal
+GPIO1 (TX) ──┬──── SRXL2 receiver signal, or satellite data wire
 GPIO0 (RX) ──┘
 
 GPIO3 (TX) ──┬──── VTX SmartAudio / Tramp pad
@@ -39,6 +65,42 @@ to the signal wire, so the firmware hears its own transmissions; that echo is di
 firmware.
 
 Connect ESP32 GND, receiver GND, and VTX GND together. The VTX can be powered separately.
+
+### Spektrum satellite instead of SRXL2
+
+A satellite's data goes to the same GPIO0/GPIO1 pins. There are two ways to connect it.
+
+**Y-tap an existing satellite (recommended).** Leave the satellite plugged into its main
+receiver or flight controller and splice a wire from its **grey data wire** to GPIO0/GPIO1.
+The controller only listens, so the receiver or FC keeps working as before. This is how
+Spektrum's own SPMVT1000 VTX controller was wired: it tapped the data wire between a DSMX
+satellite and an AR8000-class receiver, or between a 4648/4649T serial receiver and the
+flight controller.
+
+```
+Satellite ──grey data──┬──── main receiver / flight controller
+                       └──── GPIO0 + GPIO1 (bridged)
+GND ───────────────────────── ESP32 GND
+```
+
+If the video side and the receiver side run from **separate batteries**, also connect a
+ground wire between them, or the data signal has no reference (the SPMVT1000 manual says the
+same). With a single battery the grounds are already common.
+
+**Standalone satellite.** Plug a bound satellite into the controller alone: grey to
+GPIO0/GPIO1, black to GND, orange to the board's **3.3 V** pin (never 5 V; it draws 20 mA at
+most). The controller can't bind it, so bind it with a receiver or flight controller first.
+
+The radio puts VTX settings into the satellite stream only when you change them, so the
+controller just listens. Under **Config → Receiver**:
+
+- **Auto** (default): stays silent for 500 ms after power-up, then announces SRXL2 if
+  nothing was heard, and switches to satellite (and stops transmitting) as soon as satellite
+  frames appear.
+- **SRXL2**: SRXL2 only, as before.
+- **Spektrum satellite**: never transmits. Use this for a Y-tap. In Auto, if the radio is off
+  at power-up, the satellite is silent and the controller starts announcing SRXL2, which
+  would put stray bytes on the main receiver's or FC's input until the radio comes on.
 
 ## Build & Flash
 
@@ -114,7 +176,7 @@ Clicking **Save & Restart** writes the config to flash and reboots the device.
 
 ## Band & Power Indices
 
-Bands follow the Spektrum SRXL2 VTX packet convention:
+Bands follow Spektrum's VTX convention (the same for SRXL2 and satellites):
 
 | Index | Band     |
 |-------|----------|

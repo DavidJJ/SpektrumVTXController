@@ -70,6 +70,15 @@ static void routeConsoleToUsb() {
     esp_log_set_vprintf(usbVprintf);
 }
 
+// Receiver name for logs, or the short form for the 72x40 display
+static const char* rxName(RxType t, bool shortName = false) {
+    switch (t) {
+    case RxType::SRXL2:     return "SRXL2";
+    case RxType::SATELLITE: return shortName ? "SAT" : "satellite";
+    default:                return shortName ? "RX" : "detecting";
+    }
+}
+
 // Copies what the VTX last reported into the shared state shown on the OLED/web UI.
 static void updateVtxState(uint32_t now) {
     state.vtxLinked = vtxCtl.linked(now);
@@ -140,9 +149,12 @@ void setup() {
     log_i("web_ui begin");
     web_ui.begin(&config, &store, &state);
 
-    log_i("srxl2 begin");
-    srxl2.begin();
-    log_i("srxl2 begin done");
+    const RxMode rxMode = strcmp(config.receiver, "srxl2")     == 0 ? RxMode::SRXL2
+                        : strcmp(config.receiver, "satellite") == 0 ? RxMode::SATELLITE
+                                                                    : RxMode::AUTO;
+    log_i("receiver begin (%s)", config.receiver);
+    srxl2.begin(rxMode);
+    log_i("receiver begin done");
     // The controller finds the VTX from loop(); a missing or silent VTX no
     // longer stops SRXL2, the display, or web UI restarts from running.
     log_i("vtx begin (%s)", config.protocol);
@@ -157,32 +169,39 @@ void loop() {
         ESP.restart();
     }
 
-    // The SRXL2 task answers the receiver on its own; loop() only picks up
+    // The receiver task answers the receiver on its own; loop() only picks up
     // VTX commands and publishes the values it reports in telemetry
+    const RxType rxType = srxl2.rxType();
+    if (static_cast<uint8_t>(rxType) != state.rxType) {
+        state.rxType = static_cast<uint8_t>(rxType);
+        log_i("[rx] receiver: %s", rxName(rxType));
+    }
     VtxPacket pkt{};
     const bool gotVtx = srxl2.takeVtxCommand(pkt);
-    // The receiver repeats the same VTX frame continuously. Only a *change*
-    // from the transmitter is a new request; acting on every repeat would
-    // undo a web-UI change within milliseconds.
+    // An SRXL2 receiver repeats the same VTX frame continuously. Only a
+    // *change* from the transmitter is a new request; acting on every repeat
+    // would undo a web-UI change within milliseconds. (The satellite task
+    // already drops the repeats in each burst.)
     static VtxPacket lastSrxl{};
     static bool      haveSrxl = false;
     const bool srxlChanged = gotVtx &&
         (!haveSrxl || pkt.band != lastSrxl.band || pkt.channel != lastSrxl.channel ||
          pkt.power != lastSrxl.power || pkt.pit != lastSrxl.pit);
-    // The receiver only sends VTX frames for a few seconds after a change, so
-    // "SRXL active" is the link itself (frames within the last 50ms)
-    state.srxlActive = srxl2.linked();
+    // The receiver only sends VTX frames for a while after a change, so
+    // "receiver active" is the link itself
+    state.srxlActive = srxl2.rxLinked(millis());
     if (srxlChanged) {
         lastSrxl = pkt;
         haveSrxl = true;
-        log_i("[SRXL2] band=%u ch=%u power=%u pit=%u", pkt.band, pkt.channel, pkt.power, pkt.pit);
+        log_i("[%s] band=%u ch=%u power=%u pit=%u", rxName(rxType),
+              pkt.band, pkt.channel, pkt.power, pkt.pit);
         if (vtxCtl.requestChannel(pkt.band, pkt.channel)) {
             state.srxlBand      = pkt.band;
             state.srxlChannel   = pkt.channel;
             state.activeFreqMhz = config.freqTable[pkt.band][pkt.channel];
         } else {
-            Serial.printf("[SRXL2] band=%u ch=%u ignored (out of range or empty table slot)\n",
-                          pkt.band, pkt.channel);
+            Serial.printf("[%s] band=%u ch=%u ignored (out of range or empty table slot)\n",
+                          rxName(rxType), pkt.band, pkt.channel);
         }
         if (vtxCtl.requestPowerLevel(pkt.power)) state.powerLevel = pkt.power;
         vtxCtl.requestPitMode(pkt.pit);
@@ -201,6 +220,9 @@ void loop() {
         state.srxlChannel   = webCmd.channel;
         state.powerLevel    = webCmd.powerLevel;
         state.activeFreqMhz = config.freqTable[webCmd.band][webCmd.channel];
+        // A satellite sends nothing between changes, so the radio's next
+        // command may repeat its last one; let it override the web change
+        if (rxType == RxType::SATELLITE) haveSrxl = false;
     }
 
     const uint32_t now = millis();
@@ -237,7 +259,7 @@ void loop() {
         } else {
             display.showStatus(state.srxlBand, state.srxlChannel,
                                state.activeFreqMhz, state.powerLevel,
-                               state.vtxLinked, state.srxlActive);
+                               state.vtxLinked, rxName(rxType, true), state.srxlActive);
         }
         digitalWrite(PIN_LED, state.srxlActive ? LOW : HIGH);
     }

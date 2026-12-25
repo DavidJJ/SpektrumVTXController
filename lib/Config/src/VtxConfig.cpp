@@ -28,6 +28,7 @@ void VtxConfig::loadDefaults() {
     strncpy(apSsid,    "VTXController-Setup", sizeof(apSsid)    - 1);
     apChannel  = 3;
     strncpy(protocol, "smartaudio", sizeof(protocol) - 1);
+    strncpy(receiver, "auto",       sizeof(receiver) - 1);
     band       = 1; // Raceband
     channel    = 0; // Channel 1
     powerLevel = 3; // 26-99 mW
@@ -46,6 +47,7 @@ bool VtxConfig::toJson(JsonDocument& doc) const {
     doc["channel"]    = channel;
     doc["powerLevel"] = powerLevel;
     doc["protocol"]   = protocol;
+    doc["receiver"]   = receiver;
 
     const JsonArray bands = doc["freqTable"].to<JsonArray>();
     for (const auto& band_row : freqTable) {
@@ -94,6 +96,8 @@ bool VtxConfig::fromJson(const JsonDocument& doc) {
     // An unknown name would silently boot SmartAudio, so keep the old one
     if (doc["protocol"].is<const char*>() && isKnownProtocol(doc["protocol"]))
         strncpy(protocol, doc["protocol"], sizeof(protocol) - 1);
+    if (doc["receiver"].is<const char*>() && isKnownReceiver(doc["receiver"]))
+        strncpy(receiver, doc["receiver"], sizeof(receiver) - 1);
 
     if (doc["freqTable"].is<JsonArrayConst>()) {
         const JsonArrayConst bands = doc["freqTable"].as<JsonArrayConst>();
@@ -164,6 +168,14 @@ uint16_t VtxConfig::powerMw(uint8_t level) const {
 
 bool VtxConfig::isKnownProtocol(const char* name) {
     static const char* const KNOWN[] = {"smartaudio", "tramp", "openvtx", "hdzero"};
+    for (const char* known : KNOWN) {
+        if (strcmp(name, known) == 0) return true;
+    }
+    return false;
+}
+
+bool VtxConfig::isKnownReceiver(const char* name) {
+    static const char* const KNOWN[] = {"auto", "srxl2", "satellite"};
     for (const char* known : KNOWN) {
         if (strcmp(name, known) == 0) return true;
     }

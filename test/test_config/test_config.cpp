@@ -185,6 +185,36 @@ void test_fromJson_rejects_unknown_protocol() {
     TEST_ASSERT_EQUAL_STRING("tramp", cfg.protocol);
 }
 
+void test_default_receiver_is_auto() {
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    TEST_ASSERT_EQUAL_STRING("auto", cfg.receiver);
+}
+
+void test_fromJson_receiver_known_and_unknown() {
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    JsonDocument doc;
+    doc["receiver"] = "satellite";
+    cfg.fromJson(doc);
+    TEST_ASSERT_EQUAL_STRING("satellite", cfg.receiver);
+    doc["receiver"] = "srxl1";  // unknown: keep the old one
+    cfg.fromJson(doc);
+    TEST_ASSERT_EQUAL_STRING("satellite", cfg.receiver);
+}
+
+void test_json_roundtrip_receiver() {
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    strcpy(cfg.receiver, "srxl2");
+    JsonDocument doc;
+    cfg.toJson(doc);
+    VtxConfig restored;
+    restored.loadDefaults();
+    restored.fromJson(doc);
+    TEST_ASSERT_EQUAL_STRING("srxl2", restored.receiver);
+}
+
 void test_fromJson_freq_table_range() {
     VtxConfig cfg;
     cfg.loadDefaults();
@@ -302,6 +332,9 @@ int main(int argc, char **argv) {
     RUN_TEST(test_json_roundtrip_power_map);
     RUN_TEST(test_fromJson_truncated_power_map_zeroes_missing_entries);
     RUN_TEST(test_fromJson_rejects_unknown_protocol);
+    RUN_TEST(test_default_receiver_is_auto);
+    RUN_TEST(test_fromJson_receiver_known_and_unknown);
+    RUN_TEST(test_json_roundtrip_receiver);
     RUN_TEST(test_fromJson_freq_table_range);
     RUN_TEST(test_power_mw_from_label);
     RUN_TEST(test_power_mw_units);
