@@ -1,14 +1,7 @@
 #pragma once
 #include <VtxConfig.h>
 #include <ConfigStore.h>
-#include "vtx_state.h"
-
-struct VtxCmd {
-    uint8_t band;
-    uint8_t channel;
-    uint8_t powerLevel;
-    uint16_t seq;   // echoed back in VtxState.reqSeq once loop() has acted on it
-};
+#include "VtxRequests.h"
 
 class WebUI {
 public:
