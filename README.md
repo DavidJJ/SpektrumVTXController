@@ -258,6 +258,22 @@ The **WIFI** tab has two tabs, **Access Point** and **WiFi Client**, which pick 
   along with the `.local` hostname, which keeps the hotspot's name. If it can't connect within 15 seconds, it falls
   back to its hotspot (with the Access Point settings), so you can always get back in.
 
+### Wi-Fi turns off in flight
+
+Wi-Fi shares the 2.4 GHz band with your Spektrum receiver, which sits right next to the controller, so the controller
+turns Wi-Fi off completely once the receiver link has been up for 3 seconds. Wi-Fi starts as usual at power-up, so the
+web UI is reachable on the bench until a receiver links. A lost link never turns Wi-Fi back on.
+
+- **Turn it back on:** hold the boot button for 2 seconds. The OLED shows `WiFi ON` as soon as you can let go; the
+  controller brings back the same hotspot or network it started with. Wi-Fi then stays on, even with the receiver
+  linked, until you turn it off or restart.
+- **Turn it off:** hold the boot button for 2 seconds again (`WiFi OFF`).
+- **Keep it on for bench work:** untick **Turn Wi-Fi off when the receiver links** at the bottom of the **WIFI** tab.
+  It takes effect at once, without a restart.
+
+> **Don't hold the boot button while powering up or plugging in USB.** GPIO9 is a strapping pin: held down at power-up,
+> the ESP32-C3 starts its USB download mode instead of the firmware. Power-cycle without the button to recover.
+
 ## Receiver setting
 
 **CONFIG → Receiver** picks what is on the receiver wire. A change takes effect after **Save Config**, which restarts
@@ -281,10 +297,17 @@ status screen:
 ```
 R1  5658MHz      band + channel, and its frequency from the table
 P:3 VTX:OK       Spektrum power level, and whether the VTX answers (VTX:-- = no reply)
-SRXL2:OK         receiver type (SRXL2, SAT, or RX while detecting) and whether it is sending
+SRXL2:OK W:ON    receiver type (SRXL2, SAT, or RX while detecting) and whether it is sending; Wi-Fi on or off
 ```
 
-Press the **boot button** to switch between the status screen and the Wi-Fi screen.
+The boot button has two gestures:
+
+| Gesture | Action |
+|---|---|
+| Short press (under 1 second) | Switch between the status screen and the Wi-Fi screen |
+| Hold for 2 seconds | Turn Wi-Fi on or off (see [Wi-Fi turns off in flight](#wi-fi-turns-off-in-flight)) |
+
+While Wi-Fi is off the Wi-Fi screen shows `WiFi OFF`, and while it is joining a network, `WiFi...`.
 
 The blue LED is on while the receiver link is up, and off when nothing is heard from the receiver.
 
@@ -300,8 +323,9 @@ The blue LED is on while the receiver link is up, and off when nothing is heard 
   [Power levels](#power-levels)), especially after a Betaflight import.
 - **OLED shows `RX:--` or `SRXL2:--`:** check that the receiver is bound and the radio is on, the receiver wire goes to
   its Bind/Prog/SRXL2 port (SRXL2) or a satellite's grey data wire, and the [Receiver setting](#receiver-setting).
-- **Can't find the web UI:** press the boot button to show the Wi-Fi screen. If client mode failed, the controller is
-  back on its hotspot.
+- **Can't find the web UI:** press the boot button to show the Wi-Fi screen. If it says `WiFi OFF`, the receiver linked
+  and Wi-Fi turned itself off: hold the boot button for 2 seconds. If client mode failed, the controller is back on its
+  hotspot.
 - **`.local` address doesn't open:** use the IP instead (`http://192.168.1.1` on the hotspot). Some Android browsers
   and VPN clients don't resolve `.local` names, and a renamed hotspot changes the name (see
   [Opening the web UI](#opening-the-web-ui)).

@@ -31,6 +31,8 @@ UI).
     - Setting the current band, channel, and power level
     - Exporting the configuration to a file and importing it, or importing a Betaflight VTX table
 - Persist all configuration across power cycles
+- Turn Wi-Fi off once the receiver link is up (it shares 2.4 GHz with the receiver), unless disabled in the web UI;
+  a 2-second boot-button hold turns it back on or off
 
 ## Planned (Post-MVP)
 
