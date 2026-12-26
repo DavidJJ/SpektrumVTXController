@@ -17,7 +17,7 @@ UI).
 - Receive SRXL2 VTX control frames from a Spektrum receiver via UART (GPIO0 RX / GPIO1 TX, half-duplex)
 - Receive VTX control from a Spektrum DSM2/DSMX satellite (or SRXL v1 receiver) data wire on the same pins, listen only
 - Select the receiver type (Auto, SRXL2, Satellite) in the web UI; Auto detects it from the traffic on the wire
-- Translate and send commands to a connected VTX via a second UART (GPIO3 TX / GPIO4 RX, half-duplex), using the
+- Translate and send commands to a connected VTX via a second UART (GPIO21 TX / GPIO20 RX, half-duplex), using the
   protocol selected in the web UI: SmartAudio or IRC Tramp
 - Set band, channel, power level and pit mode (where the VTX supports it), read the VTX's settings back to confirm
   each change, and retry until they match
@@ -59,7 +59,7 @@ UI).
       high for the bootloader to start from the boot button)
 - **Pin assignments:**
     - SRXL2 / satellite: GPIO1 TX + GPIO0 RX (UART0, 115200 baud), both tied to the single receiver wire
-    - VTX output: GPIO3 TX + GPIO4 RX (UART1, baud varies by protocol), both tied to the single wire to the VTX
+    - VTX output: GPIO21 TX + GPIO20 RX (UART1, baud varies by protocol), both tied to the single wire to the VTX
       SmartAudio/Tramp pad
     - USB Serial/JTAG (USB CDC on boot) carries the serial log, leaving UART0 free for the receiver
 - **License:** GPL-3.0-or-later
@@ -101,9 +101,9 @@ UI).
 |--------------------|-----------|----------------------------------------|---------------|
 | SRXL2              | In        | Half-duplex single-wire UART (GPIO0/1) | 115200 8N1    |
 | Spektrum satellite | In        | Same wire, receive only                | 115200 8N1    |
-| SmartAudio         | Out       | Half-duplex single-wire UART (GPIO3/4) | 4800 8N2      |
-| IRC Tramp          | Out       | Half-duplex single-wire UART (GPIO3/4) | 9600 8N1      |
-| MSP (planned)      | Out       | Half-duplex single-wire UART (GPIO3/4) | configurable  |
+| SmartAudio         | Out       | Half-duplex single-wire UART (GPIO20/21)| 4800 8N2      |
+| IRC Tramp          | Out       | Half-duplex single-wire UART (GPIO20/21)| 9600 8N1      |
+| MSP (planned)      | Out       | Half-duplex single-wire UART (GPIO20/21)| configurable  |
 
 - SRXL2 spec: https://github.com/spektrumrc/srxl2
 - Satellite: `Documentation/RawDocs/Spektrum/Remote Receiver Interfacing.pdf`; VTX words per Betaflight
