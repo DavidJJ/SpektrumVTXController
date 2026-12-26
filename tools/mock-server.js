@@ -343,12 +343,32 @@ const server = http.createServer(async (req, res) => {
   send(res, 404, 'Not found');
 });
 
+// The firmware's field names, pinned by test/test_web_api. If the fake objects
+// above drift from them, stop here rather than serve a UI the board can't.
+function checkContract() {
+  const c = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'api-contract.json')));
+  const diff = (have, want) => [
+    ...want.filter((k) => !have.includes(k)).map((k) => 'missing ' + k),
+    ...have.filter((k) => !want.includes(k)).map((k) => 'extra ' + k),
+  ];
+  const problems = [
+    ...diff(Object.keys(state).filter((k) => !c.stateOptional.includes(k)), c.state).map((p) => 'state: ' + p),
+    ...diff(Object.keys(cfg), c.config).map((p) => 'config: ' + p),
+  ];
+  if (problems.length) {
+    console.error('mock-server.js has drifted from test/fixtures/api-contract.json:\n  ' +
+      problems.join('\n  '));
+    process.exit(1);
+  }
+}
+
 const initial = arg('scenario', 'connected');
 if (!SCENARIOS[initial]) {
   console.error('Unknown scenario "' + initial + '". Choose from: ' + Object.keys(SCENARIOS).join(', '));
   process.exit(1);
 }
 setScenario(initial);
+checkContract();
 
 server.listen(PORT, () => {
   console.log(`Web UI:     http://localhost:${PORT}/`);

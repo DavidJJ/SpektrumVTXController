@@ -1,0 +1,15 @@
+{
+  "_comment": "Field names of the web API's JSON, shared by the firmware and tools/mock-server.js. test/test_web_api fails if WebApi::stateJson() or VtxConfig::toJson() stop matching; the mock server refuses to start if its objects stop matching. Change all three together.",
+  "state": [
+    "vtxLinked", "vtxSettingsValid", "vtxProtocol", "vtxProtocolVersion",
+    "vtxFreqMhz", "vtxBand", "vtxChannel", "vtxPowerValue", "vtxPowerLevel",
+    "vtxPowerDbm", "vtxPitMode", "vtxSync", "reqSeq", "reqFreqMhz", "reqBand",
+    "reqChannel", "srxlActive", "rxType"
+  ],
+  "stateOptional": ["reqPowerValue"],
+  "config": [
+    "wifiMode", "wifiSsid", "wifiPass", "apSsid", "apPass", "apChannel",
+    "wifiAutoOff", "band", "channel", "powerLevel", "protocol", "receiver",
+    "freqTable", "vtxPowerMap"
+  ]
+}

@@ -37,6 +37,10 @@ public:
     // receiver changed, since both are only chosen at boot.
     Result postConfig(const JsonDocument& body);
 
+    // The SSE "state" event. Field names are pinned by
+    // test/fixtures/api-contract.json, which the mock server checks too.
+    static void stateJson(const VtxState& s, JsonDocument& doc);
+
 private:
     VtxConfig& _cfg;
     uint16_t   _seq = 0;

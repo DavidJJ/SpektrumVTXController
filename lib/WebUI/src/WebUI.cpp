@@ -57,25 +57,7 @@ static void finish(AsyncWebServerRequest* req, const WebApi::Result& r, VtxConfi
 
 static String serializeState(const VtxState& s) {
     JsonDocument doc;
-    doc["vtxLinked"]          = s.vtxLinked;
-    doc["vtxSettingsValid"]   = s.vtxSettingsValid;
-    doc["vtxProtocol"]        = s.vtxProtocol;
-    doc["vtxProtocolVersion"] = s.vtxProtocolVersion;
-    doc["vtxFreqMhz"]         = s.vtxFreqMhz;
-    doc["vtxBand"]            = s.vtxBand;
-    doc["vtxChannel"]         = s.vtxChannel;
-    doc["vtxPowerValue"]      = s.vtxPowerValue;
-    doc["vtxPowerLevel"]      = s.vtxPowerLevel;
-    doc["vtxPowerDbm"]        = s.vtxPowerDbm;
-    doc["vtxPitMode"]         = s.vtxPitMode;
-    doc["vtxSync"]            = s.vtxSync;
-    doc["reqSeq"]             = s.reqSeq;
-    doc["reqFreqMhz"]         = s.reqFreqMhz;
-    doc["reqBand"]            = s.reqBand;
-    doc["reqChannel"]         = s.reqChannel;
-    if (s.reqHasPower) doc["reqPowerValue"] = s.reqPowerValue;
-    doc["srxlActive"]         = s.srxlActive;
-    doc["rxType"]             = s.rxType == 1 ? "srxl2" : s.rxType == 2 ? "satellite" : "";
+    WebApi::stateJson(s, doc);
     String body;
     serializeJson(doc, body);
     return body;

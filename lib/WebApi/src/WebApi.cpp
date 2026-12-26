@@ -50,3 +50,27 @@ WebApi::Result WebApi::postConfig(const JsonDocument& body) {
     r.restart = restart;
     return r;
 }
+
+void WebApi::stateJson(const VtxState& s, JsonDocument& doc) {
+    doc["vtxLinked"]          = s.vtxLinked;
+    doc["vtxSettingsValid"]   = s.vtxSettingsValid;
+    doc["vtxProtocol"]        = s.vtxProtocol;
+    doc["vtxProtocolVersion"] = s.vtxProtocolVersion;
+    doc["vtxFreqMhz"]         = s.vtxFreqMhz;
+    doc["vtxBand"]            = s.vtxBand;
+    doc["vtxChannel"]         = s.vtxChannel;
+    doc["vtxPowerValue"]      = s.vtxPowerValue;
+    doc["vtxPowerLevel"]      = s.vtxPowerLevel;
+    doc["vtxPowerDbm"]        = s.vtxPowerDbm;
+    doc["vtxPitMode"]         = s.vtxPitMode;
+    doc["vtxSync"]            = s.vtxSync;
+    doc["reqSeq"]             = s.reqSeq;
+    doc["reqFreqMhz"]         = s.reqFreqMhz;
+    doc["reqBand"]            = s.reqBand;
+    doc["reqChannel"]         = s.reqChannel;
+    if (s.reqHasPower) doc["reqPowerValue"] = s.reqPowerValue;
+    doc["srxlActive"]         = s.srxlActive;
+    doc["rxType"]             = s.rxType == static_cast<uint8_t>(RxType::SRXL2)     ? "srxl2"
+                              : s.rxType == static_cast<uint8_t>(RxType::SATELLITE) ? "satellite"
+                                                                                    : "";
+}
