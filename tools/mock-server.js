@@ -49,6 +49,10 @@ const cfg = {
 };
 const CONFIG_KEYS = Object.keys(cfg);
 
+// Route rules from lib/WebApi/src/WebApi.{h,cpp}; test/test_web_api pins them
+const NUM_BANDS = 5, NUM_CHANNELS = 8;  // VTX_NUM_BANDS, VTX_NUM_CHANNELS
+const WEB_MAX_POWER_LEVEL = 6;           // level 7 ("Manual") only comes from the receiver
+
 // ── Fake VTX ─────────────────────────────────────────────────────────
 // How the simulated hardware behaves; scenarios change these.
 const sim = {
@@ -276,7 +280,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    case 'POST /api/config': {
+    case 'POST /api/config': {  // WebApi::postConfig
       const body = await readJson(req);
       if (!body) return send(res, 400, { error: 'invalid JSON' });
       const before = cfg.protocol + '/' + cfg.receiver;
@@ -286,13 +290,13 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, doRestart ? { ok: true, restart: true } : { ok: true });
     }
 
-    case 'POST /api/vtx': {
+    case 'POST /api/vtx': {  // WebApi::postVtx
       const body = await readJson(req);
       if (!body) return send(res, 400, { error: 'invalid JSON' });
       const band = body.band ?? cfg.band;
       const ch = body.channel ?? cfg.channel;
       const power = body.powerLevel ?? cfg.powerLevel;
-      if (band >= 5 || ch >= 8 || power > 6) return send(res, 400, { error: 'out of range' });
+      if (band >= NUM_BANDS || ch >= NUM_CHANNELS || power > WEB_MAX_POWER_LEVEL) return send(res, 400, { error: 'out of range' });
       if (!cfg.freqTable[band][ch]) return send(res, 400, { error: 'no frequency set for this channel' });
       Object.assign(cfg, { band, channel: ch, powerLevel: power });
 
