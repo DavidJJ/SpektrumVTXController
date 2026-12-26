@@ -23,76 +23,46 @@ static void copyStr(char* dst, size_t size, const char* src) {
     dst[size - 1] = '\0';
 }
 
-bool WiFiMgr::begin(const char* staSsid, const char* staPass,
-                    const char* apSsid,  const char* apPass, uint8_t apChannel,
-                    bool forceAp, uint32_t timeoutMs) {
-    // Copies, so a restart-pending change saved from the web UI doesn't alter
-    // what a manual re-enable brings back
+void WiFiMgr::configure(const char* staSsid, const char* staPass,
+                        const char* apSsid,  const char* apPass, uint8_t apChannel) {
     copyStr(mStaSsid, sizeof(mStaSsid), staSsid);
     copyStr(mStaPass, sizeof(mStaPass), staPass);
     copyStr(mApSsid,  sizeof(mApSsid),  apSsid);
     copyStr(mApPass,  sizeof(mApPass),  apPass);
     mApChannel = apChannel;
-    mForceAp   = forceAp;
-    mTimeoutMs = timeoutMs;
-
-    start();
-    while (mState == State::CONNECTING) {
-        delay(250);
-        tick(millis());
-    }
-    return mState == State::STATION;
-}
-
-void WiFiMgr::start() {
-    if (mState != State::OFF) return;
     // Named after the hotspot in both modes, so http://<hotspot-name>.local
     // works whether the controller runs its hotspot or joined another network.
     // Also the DHCP hostname the router sees.
     hostnameFromSsid(mApSsid, mHostname);
-
-    if (!mForceAp && mStaSsid[0] != '\0') {
-        WiFi.setHostname(mHostname);  // must precede WiFi.mode() to reach DHCP
-        WiFi.mode(WIFI_STA);
-        // Reduce TX power — required for stable connections on this board
-        WiFi.setTxPower(WIFI_POWER_13dBm);
-        WiFi.begin(mStaSsid, mStaPass);
-        copyStr(mIp,   sizeof(mIp),   "0.0.0.0");
-        copyStr(mSsid, sizeof(mSsid), mStaSsid);
-        mConnectStart = millis();
-        mState        = State::CONNECTING;
-        return;
-    }
-    startAp();
 }
 
-void WiFiMgr::tick(uint32_t now) {
-    if (mState != State::CONNECTING) return;
-    if (WiFi.status() == WL_CONNECTED) {
-        finishSta();
-    } else if (now - mConnectStart > mTimeoutMs) {
-        log_w("no connection to %s within %u ms; starting the hotspot", mStaSsid,
-              static_cast<unsigned>(mTimeoutMs));
-        startAp();
-    }
+void WiFiMgr::startStation() {
+    WiFi.setHostname(mHostname);  // must precede WiFi.mode() to reach DHCP
+    WiFi.mode(WIFI_STA);
+    // Reduce TX power — required for stable connections on this board
+    WiFi.setTxPower(WIFI_POWER_13dBm);
+    WiFi.begin(mStaSsid, mStaPass);
+    copyStr(mIp,   sizeof(mIp),   "0.0.0.0");
+    copyStr(mSsid, sizeof(mSsid), mStaSsid);
 }
 
-void WiFiMgr::stop() {
-    if (mState == State::OFF) return;
-    MDNS.end();
-    WiFi.mode(WIFI_OFF);
-    mState = State::OFF;
+bool WiFiMgr::stationConnected() {
+    return WiFi.status() == WL_CONNECTED;
 }
 
-void WiFiMgr::finishSta() {
-    mState = State::STATION;
+void WiFiMgr::stationReady() {
     copyStr(mIp,   sizeof(mIp),   WiFi.localIP().toString().c_str());
     copyStr(mSsid, sizeof(mSsid), mStaSsid);
     startMdns(mHostname);
 }
 
-// Fallback (or forced): AP mode
-void WiFiMgr::startAp() {
+void WiFiMgr::stop() {
+    MDNS.end();
+    WiFi.mode(WIFI_OFF);
+}
+
+// The hotspot: chosen, or the fallback when joining a network timed out
+void WiFiMgr::startHotspot() {
     const char* finalSsid = mApSsid[0] ? mApSsid : "SRXL-VTX-CTRL";
     const char* finalPass = mApPass[0] ? mApPass : nullptr;
     const uint8_t ch      = (mApChannel >= 1 && mApChannel <= 13) ? mApChannel : 9;
@@ -120,6 +90,5 @@ void WiFiMgr::startAp() {
     WiFi.setTxPower(WIFI_POWER_13dBm);
     copyStr(mIp,   sizeof(mIp),   WiFi.softAPIP().toString().c_str());
     copyStr(mSsid, sizeof(mSsid), finalSsid);
-    mState = State::AP;
     startMdns(mHostname);
 }

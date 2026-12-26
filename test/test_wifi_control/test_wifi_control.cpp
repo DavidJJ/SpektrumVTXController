@@ -1,6 +1,8 @@
 #include <unity.h>
 #include "ButtonGesture.h"
 #include "WifiPolicy.h"
+#include "WifiControl.h"
+#include <string.h>
 
 // ── ButtonGesture ────────────────────────────────────────────────────
 
@@ -139,6 +141,115 @@ void test_lost_link_does_not_turn_wifi_back_on() {
     TEST_ASSERT_FALSE(p.wantOn());
 }
 
+// ── WifiControl ──────────────────────────────────────────────────────
+
+// Records every radio call, in order, as one string
+struct CallLog {
+    char text[128] = "";
+    CallLog& operator+=(const char* s) { strncat(text, s, sizeof(text) - strlen(text) - 1); return *this; }
+    const char* c_str() const { return text; }
+};
+
+class FakeRadio : public WifiRadio {
+public:
+    CallLog log;
+    bool connected = false;
+    void startStation() override { log += "sta "; }
+    bool stationConnected() override { return connected; }
+    void stationReady() override { log += "ready "; }
+    void startHotspot() override { log += "ap "; }
+    void stop() override { log += "stop "; }
+};
+
+static FakeRadio* gRadio;
+static void beforeOff() { gRadio->log += "close "; }
+
+static WifiControl::Settings client(bool haveNetwork = true) {
+    WifiControl::Settings s;
+    s.clientMode = true;
+    s.haveNetwork = haveNetwork;
+    s.joinTimeoutMs = 1000;
+    return s;
+}
+
+void test_hotspot_mode_starts_hotspot() {
+    FakeRadio r; WifiControl w(r);
+    w.begin(WifiControl::Settings{}, 0);
+    TEST_ASSERT_EQUAL_STRING("ap ", r.log.c_str());
+    TEST_ASSERT_EQUAL(WifiControl::State::AP, w.state());
+}
+
+void test_client_mode_without_network_starts_hotspot() {
+    FakeRadio r; WifiControl w(r);
+    w.begin(client(false), 0);
+    TEST_ASSERT_EQUAL_STRING("ap ", r.log.c_str());
+}
+
+void test_client_mode_joins_network() {
+    FakeRadio r; WifiControl w(r);
+    w.begin(client(), 0);
+    TEST_ASSERT_EQUAL(WifiControl::State::CONNECTING, w.state());
+    w.tick(100, false, true);
+    TEST_ASSERT_EQUAL(WifiControl::State::CONNECTING, w.state());
+    r.connected = true;
+    w.tick(200, false, true);
+    TEST_ASSERT_EQUAL(WifiControl::State::STATION, w.state());
+    TEST_ASSERT_EQUAL_STRING("sta ready ", r.log.c_str());
+}
+
+void test_join_timeout_falls_back_to_hotspot() {
+    FakeRadio r; WifiControl w(r);
+    w.begin(client(), 0);
+    w.tick(1000, false, true);
+    TEST_ASSERT_EQUAL(WifiControl::State::CONNECTING, w.state());
+    w.tick(1001, false, true);
+    TEST_ASSERT_EQUAL(WifiControl::State::AP, w.state());
+    TEST_ASSERT_EQUAL_STRING("sta ap ", r.log.c_str());
+}
+
+void test_off_closes_clients_before_stopping_radio() {
+    FakeRadio r; gRadio = &r;
+    WifiControl w(r, beforeOff);
+    w.begin(WifiControl::Settings{}, 0);
+    TEST_ASSERT_EQUAL(WifiPolicy::Action::TURN_OFF, w.toggle(10));
+    TEST_ASSERT_EQUAL_STRING("ap close stop ", r.log.c_str());
+    TEST_ASSERT_FALSE(w.isOn());
+}
+
+void test_auto_off_turns_radio_off() {
+    FakeRadio r; gRadio = &r;
+    WifiControl w(r, beforeOff);
+    w.begin(WifiControl::Settings{}, 0);
+    w.tick(0, true, true);
+    TEST_ASSERT_EQUAL(WifiPolicy::Action::TURN_OFF, w.tick(WifiPolicy::LINK_GRACE_MS, true, true));
+    TEST_ASSERT_EQUAL_STRING("ap close stop ", r.log.c_str());
+    TEST_ASSERT_EQUAL(WifiControl::State::OFF, w.state());
+}
+
+void test_toggle_back_on_rejoins_without_blocking() {
+    FakeRadio r; WifiControl w(r);
+    w.begin(client(), 0);
+    r.connected = true;
+    w.tick(10, false, false);
+    w.toggle(20);
+    r.connected = false;
+    TEST_ASSERT_EQUAL(WifiPolicy::Action::TURN_ON, w.toggle(5000));
+    TEST_ASSERT_EQUAL(WifiControl::State::CONNECTING, w.state());
+    w.tick(6001, false, false);  // join timeout counts from the re-enable
+    TEST_ASSERT_EQUAL(WifiControl::State::AP, w.state());
+    TEST_ASSERT_EQUAL_STRING("sta ready stop sta ap ", r.log.c_str());
+}
+
+void test_auto_off_while_joining_stops_radio() {
+    FakeRadio r; WifiControl w(r);
+    w.begin(client(), 0);
+    w.tick(0, true, true);
+    w.tick(WifiPolicy::LINK_GRACE_MS - 1, true, true);  // falls back to AP at 1001
+    w.tick(WifiPolicy::LINK_GRACE_MS, true, true);
+    TEST_ASSERT_EQUAL(WifiControl::State::OFF, w.state());
+    TEST_ASSERT_EQUAL_STRING("sta ap stop ", r.log.c_str());
+}
+
 int main(int argc, char** argv) {
     UNITY_BEGIN();
     RUN_TEST(test_short_press_reported_on_release);
@@ -155,5 +266,13 @@ int main(int argc, char** argv) {
     RUN_TEST(test_manual_on_overrides_auto_off);
     RUN_TEST(test_manual_off_and_on_again);
     RUN_TEST(test_lost_link_does_not_turn_wifi_back_on);
+    RUN_TEST(test_hotspot_mode_starts_hotspot);
+    RUN_TEST(test_client_mode_without_network_starts_hotspot);
+    RUN_TEST(test_client_mode_joins_network);
+    RUN_TEST(test_join_timeout_falls_back_to_hotspot);
+    RUN_TEST(test_off_closes_clients_before_stopping_radio);
+    RUN_TEST(test_auto_off_turns_radio_off);
+    RUN_TEST(test_toggle_back_on_rejoins_without_blocking);
+    RUN_TEST(test_auto_off_while_joining_stops_radio);
     return UNITY_END();
 }
