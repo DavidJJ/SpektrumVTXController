@@ -265,6 +265,10 @@ void WebUI::pushState(const VtxState& state) {
     sEvents.send(serializeState(state).c_str(), "state", millis());
 }
 
+void WebUI::closeClients() {
+    sEvents.close();
+}
+
 bool WebUI::restartPending() const { return sRestartPending; }
 
 bool WebUI::pollVtxCmd(VtxCmd& out) {

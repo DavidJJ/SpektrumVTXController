@@ -17,6 +17,8 @@
 #include "OpenVtx.h"
 #include "HdZero.h"
 #include "VtxController.h"
+#include "ButtonGesture.h"
+#include "WifiPolicy.h"
 
 Display     display;
 VtxConfig   config;
@@ -38,13 +40,14 @@ VtxState state = {};
 static uint32_t last_display_update = 0;
 static constexpr uint32_t DISPLAY_INTERVAL_MS  = 500;
 static constexpr uint32_t BOOT_WIFI_DISPLAY_MS = 10000;
-static constexpr uint32_t BUTTON_DEBOUNCE_MS   = 50;
+static constexpr uint32_t MESSAGE_MS           = 2000;
 
 enum DisplayMode { MODE_WIFI, MODE_VTX };
-static DisplayMode displayMode   = MODE_WIFI;
-static uint32_t    bootWifiEndMs = 0;
-static bool        lastBtnState  = true;
-static uint32_t    lastBtnChange = 0;
+static DisplayMode   displayMode   = MODE_WIFI;
+static uint32_t      bootWifiEndMs = 0;
+static uint32_t      messageEndMs  = 0;  // a short message holds the OLED until then
+static ButtonGesture button;
+static WifiPolicy    wifiPolicy;
 
 // printf and ESP-IDF's own component logs default to the UART0 console, and
 // UART0 is the SRXL2 wire once Srxl2 claims it. Send both to USB, like Serial
@@ -108,6 +111,25 @@ static void updateVtxState(uint32_t now) {
     state.vtxPowerDbm        = v.powerDbm;
     state.vtxPitMode         = v.pitMode;
     state.pitMode            = v.pitMode;
+}
+
+// Carries out what WifiPolicy decided, and says so on the OLED for a moment
+static void applyWifiAction(WifiPolicy::Action action, uint32_t now, const char* why) {
+    if (action == WifiPolicy::Action::TURN_OFF) {
+        log_i("[wifi] off (%s)", why);
+        web_ui.closeClients();
+        wifi.stop();
+        display.showMessage("WiFi OFF", why);
+    } else if (action == WifiPolicy::Action::TURN_ON) {
+        log_i("[wifi] on (%s)", why);
+        // Non-blocking: a STA connect finishes in wifi.tick(), so VTX control
+        // carries on meanwhile
+        wifi.start();
+        display.showMessage("WiFi ON", wifi.ssid());
+    } else {
+        return;
+    }
+    messageEndMs = (now + MESSAGE_MS) | 1;  // 0 means "no message"
 }
 
 void setup() {
@@ -237,14 +259,26 @@ void loop() {
     srxl2.setTelemetry(telem);
     srxl2.printDebug();
 
-    const bool btnState = (digitalRead(PIN_BUTTON) == HIGH);
-    if (btnState != lastBtnState && (now - lastBtnChange) > BUTTON_DEBOUNCE_MS) {
-        lastBtnChange = now;
-        lastBtnState  = btnState;
-        if (!btnState) {
-            displayMode   = (displayMode == MODE_VTX) ? MODE_WIFI : MODE_VTX;
-            bootWifiEndMs = 0;
-        }
+    wifi.tick(now);
+    // Short press: switch screens. Long press (2 s, acted on while still
+    // held): Wi-Fi on/off. The button is active low.
+    switch (button.update(digitalRead(PIN_BUTTON) == LOW, now)) {
+    case Gesture::SHORT_PRESS:
+        displayMode   = (displayMode == MODE_VTX) ? MODE_WIFI : MODE_VTX;
+        bootWifiEndMs = 0;
+        messageEndMs  = 0;
+        last_display_update = now - DISPLAY_INTERVAL_MS - 1;  // redraw now
+        break;
+    case Gesture::LONG_PRESS:
+        applyWifiAction(wifiPolicy.toggle(), now, "button");
+        break;
+    default:
+        break;
+    }
+    applyWifiAction(wifiPolicy.tick(now, state.srxlActive, config.wifiAutoOff), now, "RX linked");
+    if (messageEndMs && static_cast<int32_t>(now - messageEndMs) >= 0) {
+        messageEndMs = 0;
+        last_display_update = now - DISPLAY_INTERVAL_MS - 1;
     }
 
     if (bootWifiEndMs && now >= bootWifiEndMs) {
@@ -254,12 +288,19 @@ void loop() {
 
     if (now - last_display_update > DISPLAY_INTERVAL_MS) {
         last_display_update = now;
-        if (displayMode == MODE_WIFI) {
-            display.showWifiInfo(wifi.ssid(), wifi.localIp());
+        if (messageEndMs) {
+            // leave the Wi-Fi message up
+        } else if (displayMode == MODE_WIFI) {
+            switch (wifi.state()) {
+            case WiFiMgr::State::OFF:        display.showMessage("WiFi OFF", "Hold btn 2s"); break;
+            case WiFiMgr::State::CONNECTING: display.showMessage("WiFi...", wifi.ssid());    break;
+            default:                         display.showWifiInfo(wifi.ssid(), wifi.localIp());
+            }
         } else {
             display.showStatus(state.srxlBand, state.srxlChannel,
                                state.activeFreqMhz, state.powerLevel,
-                               state.vtxLinked, rxName(rxType, true), state.srxlActive);
+                               state.vtxLinked, rxName(rxType, true), state.srxlActive,
+                               wifi.isOn());
         }
         digitalWrite(PIN_LED, state.srxlActive ? LOW : HIGH);
     }
