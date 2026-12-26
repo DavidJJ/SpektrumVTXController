@@ -25,6 +25,7 @@ var cfg = {
   band: 0, channel: 0, powerLevel: 3,
   wifiMode: 'ap', wifiSsid: '', wifiPass: '',
   apSsid: 'SRXL-VTX-CTRL', apPass: '', apChannel: 9,
+  wifiAutoOff: true,
   protocol: 'smartaudio',
   receiver: 'auto',
   // 8 entries, one per Spektrum level (0-7).
@@ -200,6 +201,7 @@ async function loadConfig() {
     if (data.apSsid      != null) cfg.apSsid      = data.apSsid;
     if (data.apPass      != null) cfg.apPass      = data.apPass;
     if (data.apChannel   != null) cfg.apChannel   = data.apChannel;
+    if (data.wifiAutoOff != null) cfg.wifiAutoOff = data.wifiAutoOff;
     if (data.protocol    != null) cfg.protocol    = data.protocol;
     if (data.receiver    != null) cfg.receiver    = data.receiver;
     if (data.freqTable   && data.freqTable.length)   cfg.freqTable   = data.freqTable;
@@ -223,6 +225,7 @@ function renderAll() {
   document.getElementById('apChannel').value = cfg.apChannel;
   document.getElementById('clientSsid').value = cfg.wifiSsid;
   document.getElementById('clientPass').value  = cfg.wifiPass;
+  document.getElementById('wifiAutoOff').checked = cfg.wifiAutoOff;
   setWifiMode(cfg.wifiMode, true);
 
   document.getElementById('vtxProtocol').value = cfg.protocol;
@@ -255,6 +258,7 @@ async function postConfig(extra) {
       apSsid:     cfg.apSsid,
       apPass:     cfg.apPass,
       apChannel:  cfg.apChannel,
+      wifiAutoOff: cfg.wifiAutoOff,
       protocol:   cfg.protocol,
       receiver:   cfg.receiver,
       freqTable:   cfg.freqTable,
@@ -349,6 +353,24 @@ async function saveWifiSettings() {
       res.ok ? 'Saved. Device will restart.' : 'Error: ' + res.status);
   } catch (err) {
     showMsg(msgEl, 'err', 'Network error');
+  }
+}
+
+// Applies live on the controller: no restart
+async function saveWifiAutoOff() {
+  var box = document.getElementById('wifiAutoOff');
+  var msg = document.getElementById('autoOffMsg');
+  cfg.wifiAutoOff = box.checked;
+  try {
+    var res = await postConfig();
+    if (!res.ok) throw new Error(await errorText(res));
+    showMsg(msg, 'ok', cfg.wifiAutoOff
+      ? 'Saved. Wi-Fi will turn off once the receiver has been linked for 3 seconds.'
+      : 'Saved. Wi-Fi stays on.');
+  } catch (err) {
+    cfg.wifiAutoOff = !box.checked;
+    box.checked = cfg.wifiAutoOff;
+    showMsg(msg, 'err', 'Not saved: ' + (err.message || 'network error'));
   }
 }
 
@@ -855,6 +877,7 @@ function parseVtxctlrConfig(data) {
     return typeof v === 'string' && (v.length === 0 || (v.length >= 8 && v.length <= 63));
   });
   take('apChannel', function(v) { return isInt(v, 1, 13); });
+  take('wifiAutoOff', function(v) { return typeof v === 'boolean'; }, 'Wi-Fi auto-off');
   if (WIFI_KEYS.some(function(k) { return k in config; })) restored.push('Wi-Fi settings');
   if (!restored.length) return {error: 'Nothing to restore in this file.'};
   return {config: config, restored: restored, skipped: skipped};

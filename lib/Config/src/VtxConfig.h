@@ -24,6 +24,7 @@ struct VtxConfig {
     char     apSsid[64];   // AP mode: broadcast SSID
     char     apPass[64];   // AP mode: password (empty = open)
     uint8_t  apChannel;    // AP mode: WiFi channel (1–13)
+    bool     wifiAutoOff;  // Wi-Fi off once the receiver links (2.4 GHz shared with it)
     uint8_t  band;         // Active band (Spektrum index 0-4)
     uint8_t  channel;      // Active channel (0-7)
     uint8_t  powerLevel;   // Active power (Spektrum index 0-7)

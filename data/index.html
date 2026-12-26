@@ -200,6 +200,16 @@
           <div class="conn-detail-row"><span>Hostname</span><span id="connHost">—</span></div>
         </div>
       </div>
+
+      <div class="card">
+        <div class="section-label">IN FLIGHT</div>
+        <label class="check-row">
+          <input type="checkbox" id="wifiAutoOff" checked onchange="saveWifiAutoOff()">
+          <span>Turn Wi-Fi off when the receiver links</span>
+        </label>
+        <p class="config-hint">Wi-Fi shares the 2.4 GHz band with the receiver right next to it, so it goes off 3 seconds after the receiver link comes up. Hold the boot button for 2 seconds to turn it back on (it then stays on until you turn it off the same way or restart). Untick this for bench work with a receiver linked. Takes effect at once, without a restart.</p>
+        <div class="status-msg" id="autoOffMsg"></div>
+      </div>
     </section>
 
     <!-- CONFIG Panel -->
