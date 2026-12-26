@@ -16,3 +16,22 @@ It was too difficult for me to configure the board. but for those who need it: i
 
 Use this for platformIO for the base of the project. 
 https://docs.platformio.org/en/latest/boards/espressif32/esp32-c3-devkitm-1.html
+## Pinout
+
+| Header label | GPIO | Silkscreen / alternate names | Notes |
+|---|---|---|---|
+| 0 | GPIO0 | A0 | |
+| 1 | GPIO1 | A1 | |
+| 2 | GPIO2 | A2 | Strapping pin |
+| 3 | GPIO3 | A3 | |
+| 4 | GPIO4 | A4 | |
+| 5 | GPIO5 | A5, MISO | OLED SDA (wired on the board) |
+| 6 | GPIO6 | MOSI | OLED SCL (wired on the board) |
+| 7 | GPIO7 | SS | |
+| 8 | GPIO8 | SDA, Blue LED | Strapping pin; LED is active low, pulled high externally |
+| 9 | GPIO9 | SCL, Boot button | Strapping pin; button is active low, pulled high externally |
+| 10 | GPIO10 | | |
+| TX | GPIO21 | | UART0 TX by default |
+| RX | GPIO20 | | UART0 RX by default |
+
+The SDA/SCL labels on 8 and 9 come from the generic supermini silkscreen. The on-board OLED is actually on GPIO5 (SDA) and GPIO6 (SCL).
