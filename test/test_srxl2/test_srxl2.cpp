@@ -6,20 +6,20 @@
 // CRC-16/XMODEM catalogue check value; Spektrum's srxlCrc16() is this CRC
 void test_crc16_known_value() {
     const uint8_t data[] = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
-    TEST_ASSERT_EQUAL_HEX16(0x31C3, Srxl2::crc16(data, sizeof(data)));
+    TEST_ASSERT_EQUAL_HEX16(0x31C3, Srxl2Frame::crc16(data, sizeof(data)));
 }
 
 // The frame CRC starts at the 0xA6 sync byte
 void test_frame_crc_covers_sync_byte() {
     const uint8_t frame[] = { 0xA6, 0x21, 0x07, 0x00, 0x00, 0x00, 0x00 };
-    TEST_ASSERT_EQUAL_HEX16(Srxl2::crc16(frame, 5), Srxl2::frameCrc(frame, sizeof(frame)));
-    TEST_ASSERT_NOT_EQUAL(Srxl2::crc16(&frame[1], 4), Srxl2::frameCrc(frame, sizeof(frame)));
+    TEST_ASSERT_EQUAL_HEX16(Srxl2Frame::crc16(frame, 5), Srxl2Frame::frameCrc(frame, sizeof(frame)));
+    TEST_ASSERT_NOT_EQUAL(Srxl2Frame::crc16(&frame[1], 4), Srxl2Frame::frameCrc(frame, sizeof(frame)));
 }
 
 void test_find_vtx_not_present() {
     uint8_t payload[] = { 0x01, 0x00, 0x00, 0x00 };
     VtxPacket pkt;
-    bool found = Srxl2::findVtxInPayload(payload, sizeof(payload), &pkt);
+    bool found = Srxl2Frame::findVtxInPayload(payload, sizeof(payload), &pkt);
     TEST_ASSERT_FALSE(found);
 }
 
@@ -29,7 +29,7 @@ void test_find_vtx_present() {
         0x0D, 0x00, 0x01, 0x02, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
     };
     VtxPacket pkt;
-    bool found = Srxl2::findVtxInPayload(payload, sizeof(payload), &pkt);
+    bool found = Srxl2Frame::findVtxInPayload(payload, sizeof(payload), &pkt);
     TEST_ASSERT_TRUE(found);
     TEST_ASSERT_EQUAL_UINT8(1, pkt.band);
     TEST_ASSERT_EQUAL_UINT8(2, pkt.channel);
@@ -51,12 +51,12 @@ void test_valid_frame_parsed() {
     frame[12] = 0x00; // pit
     frame[13] = 0x04; // power
 
-    uint16_t crc = Srxl2::frameCrc(frame, frame[2]);
+    uint16_t crc = Srxl2Frame::frameCrc(frame, frame[2]);
     frame[frame[2] - 2] = crc >> 8;
     frame[frame[2] - 1] = crc & 0xFF;
 
     VtxPacket pkt;
-    bool ok = Srxl2::parseFrame(frame, frame[2], &pkt);
+    bool ok = Srxl2Frame::parseFrame(frame, frame[2], &pkt);
     TEST_ASSERT_TRUE(ok);
     TEST_ASSERT_EQUAL_UINT8(1, pkt.band);
     TEST_ASSERT_EQUAL_UINT8(3, pkt.channel);
@@ -67,21 +67,21 @@ void test_valid_frame_parsed() {
 void test_bad_crc_rejected() {
     uint8_t frame[] = { 0xA6, 0xE0, 0x07, 0x00, 0x00, 0xFF, 0xFF };
     VtxPacket pkt;
-    bool ok = Srxl2::parseFrame(frame, sizeof(frame), &pkt);
+    bool ok = Srxl2Frame::parseFrame(frame, sizeof(frame), &pkt);
     TEST_ASSERT_FALSE(ok);
 }
 
 void test_wrong_sync_rejected() {
     uint8_t frame[] = { 0x00, 0xE0, 0x07, 0x00, 0x00, 0x00, 0x00 };
     VtxPacket pkt;
-    bool ok = Srxl2::parseFrame(frame, sizeof(frame), &pkt);
+    bool ok = Srxl2Frame::parseFrame(frame, sizeof(frame), &pkt);
     TEST_ASSERT_FALSE(ok);
 }
 
 void test_wrong_type_rejected() {
     uint8_t frame[] = { 0xA6, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00 };
     VtxPacket pkt;
-    bool ok = Srxl2::parseFrame(frame, sizeof(frame), &pkt);
+    bool ok = Srxl2Frame::parseFrame(frame, sizeof(frame), &pkt);
     TEST_ASSERT_FALSE(ok);
 }
 
@@ -100,7 +100,7 @@ static uint8_t makeCtrlFrame(uint8_t* frame, size_t frameSize,
     frame[6] = channel;
     frame[7] = pit;
     frame[8] = power;
-    uint16_t crc = Srxl2::frameCrc(frame, len);
+    uint16_t crc = Srxl2Frame::frameCrc(frame, len);
     frame[10] = crc >> 8;
     frame[11] = crc & 0xFF;
     return len;
@@ -110,7 +110,7 @@ void test_parse_ctrl_frame_vtx() {
     uint8_t frame[12];
     makeCtrlFrame(frame, sizeof(frame), 0x31, 2, 5, 0, 4);
     VtxPacket pkt;
-    bool ok = Srxl2::parseFrame(frame, 12, &pkt);
+    bool ok = Srxl2Frame::parseFrame(frame, 12, &pkt);
     TEST_ASSERT_TRUE(ok);
     TEST_ASSERT_EQUAL_UINT8(2, pkt.band);
     TEST_ASSERT_EQUAL_UINT8(5, pkt.channel);
@@ -125,23 +125,23 @@ void test_parse_ctrl_frame_non_vtx_cmd_rejected() {
     frame[1] = 0xCD;
     frame[2] = 12;
     frame[3] = 0x01;  // not SRXL_CTRL_CMD_VTX
-    uint16_t crc = Srxl2::frameCrc(frame, 12);
+    uint16_t crc = Srxl2Frame::frameCrc(frame, 12);
     frame[10] = crc >> 8;
     frame[11] = crc & 0xFF;
     VtxPacket pkt;
-    TEST_ASSERT_FALSE(Srxl2::parseFrame(frame, 12, &pkt));
+    TEST_ASSERT_FALSE(Srxl2Frame::parseFrame(frame, 12, &pkt));
 }
 
 void test_reply_id_ctrl_our_device() {
     uint8_t frame[12];
     makeCtrlFrame(frame, sizeof(frame), 0x80, 0, 0, 0, 0);
-    TEST_ASSERT_EQUAL_HEX8(0x80, Srxl2::replyIdOf(frame, 12));
+    TEST_ASSERT_EQUAL_HEX8(0x80, Srxl2Frame::replyIdOf(frame, 12));
 }
 
 void test_reply_id_ctrl_other_device() {
     uint8_t frame[12];
     makeCtrlFrame(frame, sizeof(frame), 0x21, 0, 0, 0, 0);
-    TEST_ASSERT_EQUAL_HEX8(0x21, Srxl2::replyIdOf(frame, 12));
+    TEST_ASSERT_EQUAL_HEX8(0x21, Srxl2Frame::replyIdOf(frame, 12));
 }
 
 void test_reply_id_non_ctrl_returns_zero() {
@@ -151,12 +151,12 @@ void test_reply_id_non_ctrl_returns_zero() {
     frame[1] = 0xE0;
     frame[2] = 21;
     frame[4] = 0x80;  // would look like our ID if type check were skipped
-    TEST_ASSERT_EQUAL_HEX8(0x00, Srxl2::replyIdOf(frame, 21));
+    TEST_ASSERT_EQUAL_HEX8(0x00, Srxl2Frame::replyIdOf(frame, 21));
 }
 
 void test_build_handshake_frame() {
     uint8_t frame[14];
-    size_t len = Srxl2::buildHandshakeFrame(frame, sizeof(frame), 0xDEADBEEF, 0x00);
+    size_t len = Srxl2Frame::buildHandshakeFrame(frame, sizeof(frame), 0xDEADBEEF, 0x00);
     TEST_ASSERT_EQUAL(14, (int)len);
     TEST_ASSERT_EQUAL_HEX8(0xA6, frame[0]);
     TEST_ASSERT_EQUAL_HEX8(0x21, frame[1]);
@@ -168,14 +168,14 @@ void test_build_handshake_frame() {
     TEST_ASSERT_EQUAL_HEX8(0xBE, frame[9]);
     TEST_ASSERT_EQUAL_HEX8(0xAD, frame[10]);
     TEST_ASSERT_EQUAL_HEX8(0xDE, frame[11]);
-    uint16_t expected_crc = Srxl2::crc16(frame, 12);
+    uint16_t expected_crc = Srxl2Frame::crc16(frame, 12);
     uint16_t actual_crc   = ((uint16_t)frame[12] << 8) | frame[13];
     TEST_ASSERT_EQUAL_HEX16(expected_crc, actual_crc);
 }
 
 void test_build_telemetry_frame() {
     uint8_t frame[22];
-    size_t len = Srxl2::buildTelemetryFrame(frame, sizeof(frame), 0x21, 1, 3, 0, 2, 0x1234);
+    size_t len = Srxl2Frame::buildTelemetryFrame(frame, sizeof(frame), 0x21, 1, 3, 0, 2, 0x1234);
     TEST_ASSERT_EQUAL(22, (int)len);
     TEST_ASSERT_EQUAL_HEX8(0xA6, frame[0]);
     TEST_ASSERT_EQUAL_HEX8(0x80, frame[1]);  // SRXL_TELEM_ID
@@ -191,7 +191,7 @@ void test_build_telemetry_frame() {
     TEST_ASSERT_EQUAL_HEX8(0x12, frame[11]); // powerDec hi
     TEST_ASSERT_EQUAL_UINT8(0,    frame[12]); // region
     for (int i = 13; i < 20; i++) TEST_ASSERT_EQUAL_HEX8(0xFF, frame[i]); // unused
-    uint16_t expected_crc = Srxl2::crc16(frame, 20);
+    uint16_t expected_crc = Srxl2Frame::crc16(frame, 20);
     uint16_t actual_crc   = ((uint16_t)frame[20] << 8) | frame[21];
     TEST_ASSERT_EQUAL_HEX16(expected_crc, actual_crc);
 }
@@ -205,7 +205,7 @@ static size_t makeHandshake(uint8_t* frame, uint8_t src, uint8_t dest) {
     frame[2] = 14;
     frame[3] = src;
     frame[4] = dest;
-    const uint16_t crc = Srxl2::frameCrc(frame, 14);
+    const uint16_t crc = Srxl2Frame::frameCrc(frame, 14);
     frame[12] = crc >> 8;
     frame[13] = crc & 0xFF;
     return 14;
@@ -311,7 +311,7 @@ void test_telemetry_reply_goes_to_master() {
     VtxTelemetry t;
     t.band = 1; t.channel = 3; t.power = 2; t.powerMw = 0x0190; // 400 mW
     uint8_t frame[22];
-    TEST_ASSERT_EQUAL(22, (int)Srxl2::buildTelemetryReply(frame, sizeof(frame), 0x21, t));
+    TEST_ASSERT_EQUAL(22, (int)Srxl2Frame::buildTelemetryReply(frame, sizeof(frame), 0x21, t));
     TEST_ASSERT_EQUAL_HEX8(0x21, frame[3]);
     TEST_ASSERT_EQUAL_UINT8(1, frame[6]);
     TEST_ASSERT_EQUAL_UINT8(3, frame[7]);
@@ -320,13 +320,13 @@ void test_telemetry_reply_goes_to_master() {
     TEST_ASSERT_EQUAL_HEX8(0x90, frame[10]); // powerMw little-endian
     TEST_ASSERT_EQUAL_HEX8(0x01, frame[11]);
     for (int i = 13; i < 20; i++) TEST_ASSERT_EQUAL_HEX8(0xFF, frame[i]);
-    TEST_ASSERT_TRUE(Srxl2::crcValid(frame, 22));
+    TEST_ASSERT_TRUE(Srxl2Frame::crcValid(frame, 22));
 }
 
 void test_telemetry_reply_without_master_is_broadcast() {
     VtxTelemetry t;
     uint8_t frame[22];
-    Srxl2::buildTelemetryReply(frame, sizeof(frame), 0x00, t);
+    Srxl2Frame::buildTelemetryReply(frame, sizeof(frame), 0x00, t);
     TEST_ASSERT_EQUAL_HEX8(SRXL_BROADCAST_ID, frame[3]);
 }
 

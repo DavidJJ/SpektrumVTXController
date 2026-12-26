@@ -4,6 +4,7 @@
 #include <ArduinoJson.h>
 #include <WiFi.h>
 #include "Hostname.h"
+#include "WebApi.h"
 
 static AsyncWebServer    server(80);
 static AsyncEventSource  sEvents("/api/events");
@@ -12,7 +13,7 @@ static const VtxState*  sVtxState = nullptr;
 
 static volatile bool  sVtxCmdPending = false;
 static VtxCmd         sVtxCmd        = {};
-static uint16_t       sVtxSeq        = 0;
+static WebApi*        sApi           = nullptr;
 
 // Collects a POST body that may arrive in several chunks (one per TCP
 // segment) and parses it once the last chunk is in. Returns true only then;
@@ -42,27 +43,21 @@ static bool readJsonBody(AsyncWebServerRequest* req, uint8_t* data, size_t len,
     return true;
 }
 
+// Carries out what WebApi decided
+static void finish(AsyncWebServerRequest* req, const WebApi::Result& r, VtxConfig* cfg,
+                   ConfigStore* store) {
+    if (r.save) store->save(*cfg);
+    if (r.hasVtxCmd) {
+        sVtxCmd        = r.vtxCmd;
+        sVtxCmdPending = true;
+    }
+    if (r.restart) sRestartPending = true;
+    req->send(r.status, "application/json", r.body);
+}
+
 static String serializeState(const VtxState& s) {
     JsonDocument doc;
-    doc["vtxLinked"]          = s.vtxLinked;
-    doc["vtxSettingsValid"]   = s.vtxSettingsValid;
-    doc["vtxProtocol"]        = s.vtxProtocol;
-    doc["vtxProtocolVersion"] = s.vtxProtocolVersion;
-    doc["vtxFreqMhz"]         = s.vtxFreqMhz;
-    doc["vtxBand"]            = s.vtxBand;
-    doc["vtxChannel"]         = s.vtxChannel;
-    doc["vtxPowerValue"]      = s.vtxPowerValue;
-    doc["vtxPowerLevel"]      = s.vtxPowerLevel;
-    doc["vtxPowerDbm"]        = s.vtxPowerDbm;
-    doc["vtxPitMode"]         = s.vtxPitMode;
-    doc["vtxSync"]            = s.vtxSync;
-    doc["reqSeq"]             = s.reqSeq;
-    doc["reqFreqMhz"]         = s.reqFreqMhz;
-    doc["reqBand"]            = s.reqBand;
-    doc["reqChannel"]         = s.reqChannel;
-    if (s.reqHasPower) doc["reqPowerValue"] = s.reqPowerValue;
-    doc["srxlActive"]         = s.srxlActive;
-    doc["rxType"]             = s.rxType == 1 ? "srxl2" : s.rxType == 2 ? "satellite" : "";
+    WebApi::stateJson(s, doc);
     String body;
     serializeJson(doc, body);
     return body;
@@ -74,6 +69,7 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
     started = true;
 
     sVtxState = state;
+    sApi      = new WebApi(*cfg);
 
     server.serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
 
@@ -103,9 +99,7 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
         req->send(res);
     });
 
-    // ── POST /api/config — saves all non-VTX settings ────────────────
-    // Caller sets "restart":true when WiFi settings changed. A protocol or
-    // receiver change restarts too: both are only chosen at boot.
+    // ── POST /api/config — saves all non-VTX settings (rules: WebApi) ─
     server.on("/api/config", HTTP_POST,
         [](AsyncWebServerRequest* req) {},
         nullptr,
@@ -113,22 +107,11 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
                      size_t len, size_t index, size_t total) {
             JsonDocument doc;
             if (!readJsonBody(req, data, len, index, total, doc)) return;
-            char oldProtocol[sizeof(cfg->protocol)];
-            char oldReceiver[sizeof(cfg->receiver)];
-            strncpy(oldProtocol, cfg->protocol, sizeof(oldProtocol));
-            strncpy(oldReceiver, cfg->receiver, sizeof(oldReceiver));
-            cfg->fromJson(doc);
-            store->save(*cfg);
-            const bool protocolChanged = strcmp(oldProtocol, cfg->protocol) != 0 ||
-                                         strcmp(oldReceiver, cfg->receiver) != 0;
-            const bool restart = (doc["restart"] | false) || protocolChanged;
-            if (restart) sRestartPending = true;
-            req->send(200, "application/json",
-                      restart ? "{\"ok\":true,\"restart\":true}" : "{\"ok\":true}");
+            finish(req, sApi->postConfig(doc), cfg, store);
         }
     );
 
-    // ── POST /api/vtx — applies VTX settings immediately (no reboot) ─
+    // ── POST /api/vtx — applies VTX settings immediately (rules: WebApi) ─
     server.on("/api/vtx", HTTP_POST,
         [](AsyncWebServerRequest* req) {},
         nullptr,
@@ -136,35 +119,7 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
                      size_t len, size_t index, size_t total) {
             JsonDocument doc;
             if (!readJsonBody(req, data, len, index, total, doc)) return;
-
-            const uint8_t band  = doc["band"]       | cfg->band;
-            const uint8_t ch    = doc["channel"]     | cfg->channel;
-            const uint8_t power = doc["powerLevel"]  | cfg->powerLevel;
-
-            if (band >= VTX_NUM_BANDS || ch >= VTX_NUM_CHANNELS || power > 6) {
-                req->send(400, "application/json", "{\"error\":\"out of range\"}");
-                return;
-            }
-            if (cfg->freqTable[band][ch] == 0) {
-                req->send(400, "application/json",
-                          "{\"error\":\"no frequency set for this channel\"}");
-                return;
-            }
-
-            cfg->band       = band;
-            cfg->channel    = ch;
-            cfg->powerLevel = power;
-            store->save(*cfg);
-
-            // The seq lets the page wait for the VTX's answer to *this*
-            // request instead of re-deriving the expected values itself.
-            sVtxSeq = (sVtxSeq == 0xFFFF) ? 1 : sVtxSeq + 1;
-            sVtxCmd = {band, ch, power, sVtxSeq};
-            sVtxCmdPending = true;
-
-            char body[32];
-            snprintf(body, sizeof(body), "{\"ok\":true,\"seq\":%u}", sVtxSeq);
-            req->send(200, "application/json", body);
+            finish(req, sApi->postVtx(doc), cfg, store);
         }
     );
 
@@ -263,6 +218,10 @@ void WebUI::begin(VtxConfig* cfg, ConfigStore* store, const VtxState* state) {
 
 void WebUI::pushState(const VtxState& state) {
     sEvents.send(serializeState(state).c_str(), "state", millis());
+}
+
+void WebUI::closeClients() {
+    sEvents.close();
 }
 
 bool WebUI::restartPending() const { return sRestartPending; }

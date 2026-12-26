@@ -2,24 +2,9 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "VtxPacket.h"
+#include "Srxl2Frame.h"
 #include "SpektrumSat.h"
 #include "RxDetect.h"
-
-#define SRXL2_SYNC          0xA6
-#define SRXL2_TYPE_CHANNEL  0xE0
-#define SRXL2_TYPE_CTRL     0xCD
-#define SRXL_HANDSHAKE_ID   0x21
-#define SRXL_TELEM_ID       0x80
-// VTX device type (0x8_), unit 0. In Spektrum's reference library only a
-// device whose low nibble is 0 announces itself; 0x81 (the default VTX ID)
-// waits to be asked, and so does the receiver (0x21), so neither would speak.
-#define SRXL_MY_DEVICE_ID   0x80
-#define SRXL_UNPROMPTED_DEST 0x00 // handshake dest when no master is known yet
-#define SRXL_BROADCAST_ID   0xFF
-#define SRXL_CTRL_CMD_CHANNEL 0x00
-#define SRXL_CTRL_CMD_VTX   0x02
-#define TELE_DEVICE_VTX     0x0D
-#define SRXL2_MAX_FRAME     80
 
 // The receiver link runs in its own FreeRTOS task, which owns UART0 and
 // answers polls and handshakes the moment they arrive. loop() only talks to it
@@ -60,7 +45,8 @@ public:
     VtxTelemetry telemetry() const;
     void printDebug();                       // SRXL2_DEBUG: call from loop(), no-op otherwise
 
-    // Link state machine, kept free of I/O so it can be unit-tested.
+    // Link state machine, kept free of I/O so it can be unit-tested
+    // (frames are built and parsed by Srxl2Frame).
     // onFrame() takes CRC-valid frames and says what to send back right away;
     // handshakeDue() returns the destDevID of an unprompted handshake to send
     // now, or NO_HANDSHAKE.
@@ -70,23 +56,6 @@ public:
     State   state() const    { return _state; }
     bool    linked() const   { return _state == RUNNING; }
     uint8_t masterId() const { return _masterId; }
-
-    static uint16_t crc16(const uint8_t* data, size_t len);
-    static uint16_t frameCrc(const uint8_t* frame, size_t len);
-    static bool     crcValid(const uint8_t* frame, size_t len);
-    static bool     findVtxInPayload(const uint8_t* payload, size_t len, VtxPacket* out);
-    static bool     parseFrame(const uint8_t* frame, size_t len, VtxPacket* out);
-    // parseVtx() and replyIdOf() take frames whose length and CRC are already checked
-    static bool     parseVtx(const uint8_t* frame, size_t len, VtxPacket* out);
-    static uint8_t  replyIdOf(const uint8_t* frame, size_t len); // 0 if not a control frame
-    static size_t   buildHandshakeFrame(uint8_t* frame, size_t frameSize, uint32_t uid,
-                                        uint8_t destId);
-    static size_t   buildTelemetryFrame(uint8_t* frame, size_t frameSize, uint8_t destId,
-                                        uint8_t band, uint8_t channel, uint8_t pit,
-                                        uint8_t power, uint16_t powerDec);
-    // Telemetry to the master, or to 0xFF (which asks for a new handshake) if none is known
-    static size_t   buildTelemetryReply(uint8_t* frame, size_t frameSize, uint8_t masterId,
-                                        const VtxTelemetry& t);
 
 private:
     uint8_t  _buf[SRXL2_MAX_FRAME];

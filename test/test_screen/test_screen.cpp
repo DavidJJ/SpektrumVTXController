@@ -1,0 +1,94 @@
+#include <unity.h>
+#include "ScreenSelector.h"
+
+static ScreenSelector s;
+static const uint32_t T0 = 3000;  // boot time
+
+void setUp() { s = ScreenSelector(); s.begin(T0); }
+void tearDown() {}
+
+// Messages end up to 1 ms late: the end time is odd so 0 can mean "none"
+
+// First screen drawn from `from` to `to` in 10 ms steps, NONE if nothing
+static Screen firstDraw(uint32_t from, uint32_t to) {
+    for (uint32_t t = from; t <= to; t += 10) {
+        const Screen d = s.tick(t);
+        if (d != Screen::NONE) return d;
+    }
+    return Screen::NONE;
+}
+
+void test_boot_shows_wifi_screen_then_vtx() {
+    TEST_ASSERT_EQUAL(Screen::NONE, s.tick(T0));
+    TEST_ASSERT_EQUAL(Screen::WIFI, s.tick(T0 + ScreenSelector::INTERVAL_MS + 1));
+    s.tick(T0 + ScreenSelector::BOOT_WIFI_MS - 10);
+    TEST_ASSERT_EQUAL(Screen::WIFI, s.current());
+    s.tick(T0 + ScreenSelector::BOOT_WIFI_MS + 1);
+    TEST_ASSERT_EQUAL(Screen::VTX, s.current());
+}
+
+void test_redraws_every_interval() {
+    uint32_t t = T0 + ScreenSelector::INTERVAL_MS + 1;
+    TEST_ASSERT_EQUAL(Screen::WIFI, s.tick(t));
+    TEST_ASSERT_EQUAL(Screen::NONE, s.tick(t + ScreenSelector::INTERVAL_MS));
+    TEST_ASSERT_EQUAL(Screen::WIFI, s.tick(t + ScreenSelector::INTERVAL_MS + 1));
+}
+
+void test_short_press_switches_and_redraws_now() {
+    s.tick(T0 + 10);
+    s.switchScreen();
+    TEST_ASSERT_EQUAL(Screen::VTX, s.tick(T0 + 20));
+    s.switchScreen();
+    TEST_ASSERT_EQUAL(Screen::WIFI, s.tick(T0 + 30));
+}
+
+void test_short_press_ends_boot_screen_timer() {
+    s.switchScreen();  // to VTX
+    s.switchScreen();  // back to Wi-Fi: should stay there past the boot timeout
+    s.tick(T0 + ScreenSelector::BOOT_WIFI_MS + 100);
+    TEST_ASSERT_EQUAL(Screen::WIFI, s.current());
+}
+
+void test_message_holds_display_then_redraws_at_once() {
+    const uint32_t m = T0 + 1000;
+    s.message(m);
+    TEST_ASSERT_EQUAL(Screen::NONE, firstDraw(m, m + ScreenSelector::MESSAGE_MS - 10));
+    TEST_ASSERT_EQUAL(Screen::WIFI, s.tick(m + ScreenSelector::MESSAGE_MS + 1));
+}
+
+void test_short_press_cancels_message() {
+    s.message(T0 + 100);
+    s.switchScreen();
+    TEST_ASSERT_EQUAL(Screen::VTX, s.tick(T0 + 110));
+}
+
+void test_boot_timeout_during_message_shows_vtx_after_it() {
+    const uint32_t m = T0 + ScreenSelector::BOOT_WIFI_MS - 500;
+    s.message(m);
+    TEST_ASSERT_EQUAL(Screen::NONE, firstDraw(m, m + ScreenSelector::MESSAGE_MS - 10));
+    TEST_ASSERT_EQUAL(Screen::VTX, s.tick(m + ScreenSelector::MESSAGE_MS + 1));
+}
+
+void test_works_across_millis_wrap() {
+    const uint32_t boot = 0xFFFFFFFFu - 5000;
+    s.begin(boot);
+    s.tick(boot + ScreenSelector::BOOT_WIFI_MS);  // wraps past 0
+    TEST_ASSERT_EQUAL(Screen::VTX, s.current());
+    const uint32_t m = boot + 3000;  // message ends after the wrap
+    s.message(m);
+    TEST_ASSERT_EQUAL(Screen::NONE, s.tick(m + 1000));
+    TEST_ASSERT_EQUAL(Screen::VTX, s.tick(m + ScreenSelector::MESSAGE_MS + 1));
+}
+
+int main() {
+    UNITY_BEGIN();
+    RUN_TEST(test_boot_shows_wifi_screen_then_vtx);
+    RUN_TEST(test_redraws_every_interval);
+    RUN_TEST(test_short_press_switches_and_redraws_now);
+    RUN_TEST(test_short_press_ends_boot_screen_timer);
+    RUN_TEST(test_message_holds_display_then_redraws_at_once);
+    RUN_TEST(test_short_press_cancels_message);
+    RUN_TEST(test_boot_timeout_during_message_shows_vtx_after_it);
+    RUN_TEST(test_works_across_millis_wrap);
+    return UNITY_END();
+}

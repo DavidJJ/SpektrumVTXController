@@ -27,6 +27,7 @@ void VtxConfig::loadDefaults() {
     strncpy(wifiMode,  "ap",                  sizeof(wifiMode)  - 1);
     strncpy(apSsid,    "SRXL-VTX-CTRL",       sizeof(apSsid)    - 1);
     apChannel  = 9;
+    wifiAutoOff = true;
     strncpy(protocol, "smartaudio", sizeof(protocol) - 1);
     strncpy(receiver, "auto",       sizeof(receiver) - 1);
     band       = 1; // Raceband
@@ -43,6 +44,7 @@ bool VtxConfig::toJson(JsonDocument& doc) const {
     doc["apSsid"]     = apSsid;
     doc["apPass"]     = apPass;
     doc["apChannel"]  = apChannel;
+    doc["wifiAutoOff"] = wifiAutoOff;
     doc["band"]       = band;
     doc["channel"]    = channel;
     doc["powerLevel"] = powerLevel;
@@ -81,6 +83,8 @@ bool VtxConfig::fromJson(const JsonDocument& doc) {
         const uint8_t v = doc["apChannel"];
         if (v >= 1 && v <= 13) apChannel = v;
     }
+    if (doc["wifiAutoOff"].is<bool>())
+        wifiAutoOff = doc["wifiAutoOff"];
     if (doc["band"].is<uint8_t>()) {
         const uint8_t v = doc["band"];
         if (v < VTX_NUM_BANDS) band = v;

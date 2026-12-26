@@ -4,8 +4,8 @@
 #include <sys/reent.h>
 #include "esp_log.h"
 #include "pins.h"
-#include "vtx_state.h"
 #include "Display.h"
+#include "ScreenSelector.h"
 #include "VtxConfig.h"
 #include "ConfigStore.h"
 #include "WiFiMgr.h"
@@ -16,7 +16,9 @@
 #include "IrcTramp.h"
 #include "OpenVtx.h"
 #include "HdZero.h"
-#include "VtxController.h"
+#include "VtxRequests.h"
+#include "ButtonGesture.h"
+#include "WifiControl.h"
 
 Display     display;
 VtxConfig   config;
@@ -25,26 +27,20 @@ WiFiMgr     wifi;
 WebUI       web_ui;
 Srxl2       srxl2;
 
+// Ends the SSE streams before the radio goes, so browsers don't hang
+static void closeWebClients() { web_ui.closeClients(); }
+static WifiControl wifiCtl(wifi, closeWebClients);
+
 static SmartAudio saDriver;
 static IrcTramp   trampDriver(config);
 static OpenVtx    openVtxDriver;
 static HdZero     hdZeroDriver;
 
-static VtxProtocol*  vtx = &saDriver;
-static VtxController vtxCtl(config);
+static VtxProtocol* vtx = &saDriver;
+static VtxRequests requests(config);
 
-VtxState state = {};
-
-static uint32_t last_display_update = 0;
-static constexpr uint32_t DISPLAY_INTERVAL_MS  = 500;
-static constexpr uint32_t BOOT_WIFI_DISPLAY_MS = 10000;
-static constexpr uint32_t BUTTON_DEBOUNCE_MS   = 50;
-
-enum DisplayMode { MODE_WIFI, MODE_VTX };
-static DisplayMode displayMode   = MODE_WIFI;
-static uint32_t    bootWifiEndMs = 0;
-static bool        lastBtnState  = true;
-static uint32_t    lastBtnChange = 0;
+static ScreenSelector screens;
+static ButtonGesture button;
 
 // printf and ESP-IDF's own component logs default to the UART0 console, and
 // UART0 is the SRXL2 wire once Srxl2 claims it. Send both to USB, like Serial
@@ -79,35 +75,39 @@ static const char* rxName(RxType t, bool shortName = false) {
     }
 }
 
-// Copies what the VTX last reported into the shared state shown on the OLED/web UI.
-static void updateVtxState(uint32_t now) {
-    state.vtxLinked = vtxCtl.linked(now);
-    const VtxController::Request& req = vtxCtl.request();
-    const uint8_t sync = static_cast<uint8_t>(vtxCtl.sync());
-    if (sync != state.vtxSync) {
-        static const char* const SYNC_NAMES[] = {"none", "pending", "confirmed", "failed"};
-        log_i("[vtx] sync %s -> %s (req %u MHz / power %u, vtx %u MHz / power %u)",
-              SYNC_NAMES[state.vtxSync & 3], SYNC_NAMES[sync & 3],
-              req.freqMhz, req.powerValue, vtxCtl.status().freqMhz, vtxCtl.status().powerValue);
+// Logs when the VTX confirms (or gives up on) a request
+static void logSync(const VtxState& before, const VtxState& now) {
+    if (now.vtxSync == before.vtxSync) return;
+    static const char* const SYNC_NAMES[] = {"none", "pending", "confirmed", "failed"};
+    log_i("[vtx] sync %s -> %s (req %u MHz / power %u, vtx %u MHz / power %u)",
+          SYNC_NAMES[before.vtxSync & 3], SYNC_NAMES[now.vtxSync & 3],
+          now.reqFreqMhz, now.reqPowerValue, now.vtxFreqMhz, now.vtxPowerValue);
+}
+
+// Says on the OLED for a moment what WifiControl just did
+static void showWifiAction(WifiPolicy::Action action, uint32_t now, const char* why) {
+    if (action == WifiPolicy::Action::TURN_OFF) {
+        log_i("[wifi] off (%s)", why);
+        display.showMessage("WiFi OFF", why);
+    } else if (action == WifiPolicy::Action::TURN_ON) {
+        log_i("[wifi] on (%s)", why);
+        display.showMessage("WiFi ON", wifi.ssid());
+    } else {
+        return;
     }
-    state.vtxSync       = sync;
-    state.reqFreqMhz    = req.hasFreq ? req.freqMhz : 0;
-    state.reqBand       = req.band;
-    state.reqChannel    = req.channel;
-    state.reqPowerValue = req.powerValue;
-    state.reqHasPower   = req.hasPower;
-    if (!vtxCtl.hasStatus()) return;
-    const VtxStatus& v = vtxCtl.status();
-    state.vtxSettingsValid   = true;
-    state.vtxProtocolVersion = v.protocolVersion;
-    state.vtxFreqMhz         = v.freqMhz;
-    state.vtxBand            = v.band;
-    state.vtxChannel         = v.channel;
-    state.vtxPowerValue      = v.powerValue;
-    state.vtxPowerLevel      = vtxCtl.powerLevelFor(v.powerValue);
-    state.vtxPowerDbm        = v.powerDbm;
-    state.vtxPitMode         = v.pitMode;
-    state.pitMode            = v.pitMode;
+    screens.message(now);
+}
+
+static void logWifiState(WifiControl::State before) {
+    const WifiControl::State now = wifiCtl.state();
+    if (now == before) return;
+    if (before == WifiControl::State::CONNECTING && now == WifiControl::State::AP) {
+        log_w("[wifi] no connection to %s; starting the hotspot", config.wifiSsid);
+    }
+    if (now == WifiControl::State::STATION || now == WifiControl::State::AP) {
+        log_i("[wifi] IP: %s  mode: %s  http://%s.local", wifi.localIp(),
+              now == WifiControl::State::STATION ? "STA" : "AP", wifi.hostname());
+    }
 }
 
 void setup() {
@@ -129,25 +129,27 @@ void setup() {
     else if (strcmp(config.protocol, "openvtx") == 0) vtx = &openVtxDriver;
     else if (strcmp(config.protocol, "hdzero")  == 0) vtx = &hdZeroDriver;
 
-    state.srxlBand      = config.band;
-    state.srxlChannel   = config.channel;
-    state.powerLevel    = config.powerLevel;
-    state.activeFreqMhz = config.freqTable[config.band][config.channel];
-    state.vtxPowerLevel = VtxController::NO_POWER_LEVEL;
-    strncpy(state.vtxProtocol, config.protocol, sizeof(state.vtxProtocol) - 1);
-
     log_i("display ok, starting wifi");
     display.showMessage("Starting WiFi...", config.wifiSsid);
-    const bool forceAp = (strcmp(config.wifiMode, "client") != 0);
-    const bool sta = wifi.begin(config.wifiSsid, config.wifiPass,
-                                config.apSsid,   config.apPass, config.apChannel,
-                                forceAp);
-
-    log_i("IP: %s  mode: %s  http://%s.local", wifi.localIp(), sta ? "STA" : "AP", wifi.hostname());
+    wifi.configure(config.wifiSsid, config.wifiPass,
+                   config.apSsid,   config.apPass, config.apChannel);
+    WifiControl::Settings wifiSettings;
+    wifiSettings.clientMode  = strcmp(config.wifiMode, "client") == 0;
+    wifiSettings.haveNetwork = config.wifiSsid[0] != '\0';
+    wifiCtl.begin(wifiSettings, millis());
+    const WifiControl::State wifiStarted = wifiCtl.state();
+    // Boot waits for the join (or the hotspot fallback) so the OLED can show
+    // the address; later re-enables don't block
+    while (wifiCtl.state() == WifiControl::State::CONNECTING) {
+        delay(250);
+        wifiCtl.tick(millis(), false, false);
+    }
+    logWifiState(wifiStarted == WifiControl::State::CONNECTING ? wifiStarted
+                                                               : WifiControl::State::OFF);
     display.showWifiInfo(wifi.ssid(), wifi.localIp());
 
     log_i("web_ui begin");
-    web_ui.begin(&config, &store, &state);
+    web_ui.begin(&config, &store, &requests.state());
 
     const RxMode rxMode = strcmp(config.receiver, "srxl2")     == 0 ? RxMode::SRXL2
                         : strcmp(config.receiver, "satellite") == 0 ? RxMode::SATELLITE
@@ -158,9 +160,9 @@ void setup() {
     // The controller finds the VTX from loop(); a missing or silent VTX no
     // longer stops SRXL2, the display, or web UI restarts from running.
     log_i("vtx begin (%s)", config.protocol);
-    vtxCtl.begin(vtx);
+    requests.begin(vtx, config.protocol);
 
-    bootWifiEndMs = millis() + BOOT_WIFI_DISPLAY_MS;
+    screens.begin(millis());
 }
 
 void loop() {
@@ -169,42 +171,29 @@ void loop() {
         ESP.restart();
     }
 
-    // The receiver task answers the receiver on its own; loop() only picks up
-    // VTX commands and publishes the values it reports in telemetry
+    // The receiver task answers the receiver on its own; loop() only passes
+    // VTX commands to VtxRequests and publishes what it reports in telemetry
     const RxType rxType = srxl2.rxType();
-    if (static_cast<uint8_t>(rxType) != state.rxType) {
-        state.rxType = static_cast<uint8_t>(rxType);
+    if (static_cast<uint8_t>(rxType) != requests.state().rxType) {
         log_i("[rx] receiver: %s", rxName(rxType));
     }
+    requests.setReceiver(rxType, srxl2.rxLinked(millis()));
+
     VtxPacket pkt{};
-    const bool gotVtx = srxl2.takeVtxCommand(pkt);
-    // An SRXL2 receiver repeats the same VTX frame continuously. Only a
-    // *change* from the transmitter is a new request; acting on every repeat
-    // would undo a web-UI change within milliseconds. (The satellite task
-    // already drops the repeats in each burst.)
-    static VtxPacket lastSrxl{};
-    static bool      haveSrxl = false;
-    const bool srxlChanged = gotVtx &&
-        (!haveSrxl || pkt.band != lastSrxl.band || pkt.channel != lastSrxl.channel ||
-         pkt.power != lastSrxl.power || pkt.pit != lastSrxl.pit);
-    // The receiver only sends VTX frames for a while after a change, so
-    // "receiver active" is the link itself
-    state.srxlActive = srxl2.rxLinked(millis());
-    if (srxlChanged) {
-        lastSrxl = pkt;
-        haveSrxl = true;
-        log_i("[%s] band=%u ch=%u power=%u pit=%u", rxName(rxType),
-              pkt.band, pkt.channel, pkt.power, pkt.pit);
-        if (vtxCtl.requestChannel(pkt.band, pkt.channel)) {
-            state.srxlBand      = pkt.band;
-            state.srxlChannel   = pkt.channel;
-            state.activeFreqMhz = config.freqTable[pkt.band][pkt.channel];
-        } else {
-            Serial.printf("[%s] band=%u ch=%u ignored (out of range or empty table slot)\n",
-                          rxName(rxType), pkt.band, pkt.channel);
+    if (srxl2.takeVtxCommand(pkt)) {
+        switch (requests.onReceiver(pkt)) {
+        case VtxRequests::Outcome::REPEAT:
+            break;
+        case VtxRequests::Outcome::APPLIED:
+            log_i("[%s] band=%u ch=%u power=%u pit=%u", rxName(rxType),
+                  pkt.band, pkt.channel, pkt.power, pkt.pit);
+            break;
+        case VtxRequests::Outcome::CHANNEL_REJECTED:
+            log_i("[%s] band=%u ch=%u power=%u pit=%u; band/channel ignored "
+                  "(out of range or empty table slot)", rxName(rxType),
+                  pkt.band, pkt.channel, pkt.power, pkt.pit);
+            break;
         }
-        if (vtxCtl.requestPowerLevel(pkt.power)) state.powerLevel = pkt.power;
-        vtxCtl.requestPitMode(pkt.pit);
     }
 
     VtxCmd webCmd{};
@@ -213,56 +202,51 @@ void loop() {
         log_i("[web] band=%u ch=%u (%u MHz) power=%u -> value %u", webCmd.band, webCmd.channel,
               config.freqTable[webCmd.band][webCmd.channel], webCmd.powerLevel,
               config.vtxPowerMap[webCmd.powerLevel].outputValue);
-        vtxCtl.requestChannel(webCmd.band, webCmd.channel);
-        vtxCtl.requestPowerLevel(webCmd.powerLevel);
-        state.reqSeq        = webCmd.seq;
-        state.srxlBand      = webCmd.band;
-        state.srxlChannel   = webCmd.channel;
-        state.powerLevel    = webCmd.powerLevel;
-        state.activeFreqMhz = config.freqTable[webCmd.band][webCmd.channel];
-        // A satellite sends nothing between changes, so the radio's next
-        // command may repeat its last one; let it override the web change
-        if (rxType == RxType::SATELLITE) haveSrxl = false;
+        requests.onWeb(webCmd);
     }
 
     const uint32_t now = millis();
-    vtxCtl.tick(now);
-    updateVtxState(now);
-    VtxTelemetry telem;
-    telem.band    = state.srxlBand;
-    telem.channel = state.srxlChannel;
-    telem.pit     = state.pitMode ? 1 : 0;
-    telem.power   = state.powerLevel;
-    telem.powerMw = config.powerMw(state.powerLevel);
-    srxl2.setTelemetry(telem);
+    const VtxState before = requests.state();
+    requests.tick(now);
+    const VtxState& state = requests.state();
+    logSync(before, state);
+    srxl2.setTelemetry(requests.telemetry());
     srxl2.printDebug();
 
-    const bool btnState = (digitalRead(PIN_BUTTON) == HIGH);
-    if (btnState != lastBtnState && (now - lastBtnChange) > BUTTON_DEBOUNCE_MS) {
-        lastBtnChange = now;
-        lastBtnState  = btnState;
-        if (!btnState) {
-            displayMode   = (displayMode == MODE_VTX) ? MODE_WIFI : MODE_VTX;
-            bootWifiEndMs = 0;
-        }
+    const WifiControl::State wifiBefore = wifiCtl.state();
+    // Short press: switch screens. Long press (2 s, acted on while still
+    // held): Wi-Fi on/off. The button is active low.
+    switch (button.update(digitalRead(PIN_BUTTON) == LOW, now)) {
+    case Gesture::SHORT_PRESS:
+        screens.switchScreen();
+        break;
+    case Gesture::LONG_PRESS:
+        showWifiAction(wifiCtl.toggle(now), now, "button");
+        break;
+    default:
+        break;
     }
+    showWifiAction(wifiCtl.tick(now, state.srxlActive, config.wifiAutoOff), now, "RX linked");
+    logWifiState(wifiBefore);
 
-    if (bootWifiEndMs && now >= bootWifiEndMs) {
-        displayMode   = MODE_VTX;
-        bootWifiEndMs = 0;
-    }
-
-    if (now - last_display_update > DISPLAY_INTERVAL_MS) {
-        last_display_update = now;
-        if (displayMode == MODE_WIFI) {
-            display.showWifiInfo(wifi.ssid(), wifi.localIp());
-        } else {
-            display.showStatus(state.srxlBand, state.srxlChannel,
-                               state.activeFreqMhz, state.powerLevel,
-                               state.vtxLinked, rxName(rxType, true), state.srxlActive);
+    switch (screens.tick(now)) {
+    case Screen::WIFI:
+        switch (wifiCtl.state()) {
+        case WifiControl::State::OFF:        display.showMessage("WiFi OFF", "Hold btn 2s"); break;
+        case WifiControl::State::CONNECTING: display.showMessage("WiFi...", wifi.ssid());    break;
+        default:                             display.showWifiInfo(wifi.ssid(), wifi.localIp());
         }
-        digitalWrite(PIN_LED, state.srxlActive ? LOW : HIGH);
+        break;
+    case Screen::VTX:
+        display.showStatus(state.srxlBand, state.srxlChannel,
+                           state.activeFreqMhz, state.powerLevel,
+                           state.vtxLinked, rxName(rxType, true), state.srxlActive,
+                           wifiCtl.isOn());
+        break;
+    case Screen::NONE:
+        break;
     }
+    digitalWrite(PIN_LED, state.srxlActive ? LOW : HIGH);
 
     static VtxState last_pushed = {};
     if (memcmp(&state, &last_pushed, sizeof(VtxState)) != 0) {

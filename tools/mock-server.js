@@ -26,7 +26,7 @@ const PORT = Number(arg('port', 8080));
 // ── Config (VtxConfig::loadDefaults) ────────────────────────────────
 const cfg = {
   wifiMode: 'ap', wifiSsid: '', wifiPass: '',
-  apSsid: 'SRXL-VTX-CTRL', apPass: '', apChannel: 9,
+  apSsid: 'SRXL-VTX-CTRL', apPass: '', apChannel: 9, wifiAutoOff: true,
   band: 1, channel: 0, powerLevel: 3,
   protocol: 'smartaudio', receiver: 'auto',
   freqTable: [
@@ -48,6 +48,10 @@ const cfg = {
   ],
 };
 const CONFIG_KEYS = Object.keys(cfg);
+
+// Route rules from lib/WebApi/src/WebApi.{h,cpp}; test/test_web_api pins them
+const NUM_BANDS = 5, NUM_CHANNELS = 8;  // VTX_NUM_BANDS, VTX_NUM_CHANNELS
+const WEB_MAX_POWER_LEVEL = 6;           // level 7 ("Manual") only comes from the receiver
 
 // ── Fake VTX ─────────────────────────────────────────────────────────
 // How the simulated hardware behaves; scenarios change these.
@@ -276,7 +280,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    case 'POST /api/config': {
+    case 'POST /api/config': {  // WebApi::postConfig
       const body = await readJson(req);
       if (!body) return send(res, 400, { error: 'invalid JSON' });
       const before = cfg.protocol + '/' + cfg.receiver;
@@ -286,13 +290,13 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, doRestart ? { ok: true, restart: true } : { ok: true });
     }
 
-    case 'POST /api/vtx': {
+    case 'POST /api/vtx': {  // WebApi::postVtx
       const body = await readJson(req);
       if (!body) return send(res, 400, { error: 'invalid JSON' });
       const band = body.band ?? cfg.band;
       const ch = body.channel ?? cfg.channel;
       const power = body.powerLevel ?? cfg.powerLevel;
-      if (band >= 5 || ch >= 8 || power > 6) return send(res, 400, { error: 'out of range' });
+      if (band >= NUM_BANDS || ch >= NUM_CHANNELS || power > WEB_MAX_POWER_LEVEL) return send(res, 400, { error: 'out of range' });
       if (!cfg.freqTable[band][ch]) return send(res, 400, { error: 'no frequency set for this channel' });
       Object.assign(cfg, { band, channel: ch, powerLevel: power });
 
@@ -339,12 +343,32 @@ const server = http.createServer(async (req, res) => {
   send(res, 404, 'Not found');
 });
 
+// The firmware's field names, pinned by test/test_web_api. If the fake objects
+// above drift from them, stop here rather than serve a UI the board can't.
+function checkContract() {
+  const c = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'api-contract.json')));
+  const diff = (have, want) => [
+    ...want.filter((k) => !have.includes(k)).map((k) => 'missing ' + k),
+    ...have.filter((k) => !want.includes(k)).map((k) => 'extra ' + k),
+  ];
+  const problems = [
+    ...diff(Object.keys(state).filter((k) => !c.stateOptional.includes(k)), c.state).map((p) => 'state: ' + p),
+    ...diff(Object.keys(cfg), c.config).map((p) => 'config: ' + p),
+  ];
+  if (problems.length) {
+    console.error('mock-server.js has drifted from test/fixtures/api-contract.json:\n  ' +
+      problems.join('\n  '));
+    process.exit(1);
+  }
+}
+
 const initial = arg('scenario', 'connected');
 if (!SCENARIOS[initial]) {
   console.error('Unknown scenario "' + initial + '". Choose from: ' + Object.keys(SCENARIOS).join(', '));
   process.exit(1);
 }
 setScenario(initial);
+checkContract();
 
 server.listen(PORT, () => {
   console.log(`Web UI:     http://localhost:${PORT}/`);

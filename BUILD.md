@@ -17,21 +17,21 @@ see the [README](README.md).
 |------|-------------------------------------------------------------|
 | 0    | Receiver RX (UART0, 115200 baud): SRXL2 or satellite        |
 | 1    | Receiver TX (UART0): SRXL2 telemetry; idle for a satellite  |
-| 3    | VTX TX (UART1; SmartAudio 4800 / Tramp 9600 baud)           |
-| 4    | VTX RX (UART1)                                              |
 | 5    | OLED SDA                                                    |
 | 6    | OLED SCL                                                    |
 | 8    | Blue LED (active low, built-in)                             |
 | 9    | Boot button (active low, built-in)                          |
+| 20   | VTX RX (UART1), header pin RX                               |
+| 21   | VTX TX (UART1; SmartAudio 4800 / Tramp 9600 baud), header pin TX |
 
 ## Wiring
 
 ```
-GPIO1 (TX) ──┬──── SRXL2 receiver signal, or satellite data wire
-GPIO0 (RX) ──┘
+GPIO1  (TX) ──┬──── SRXL2 receiver signal, or satellite data wire
+GPIO0  (RX) ──┘
 
-GPIO3 (TX) ──┬──── VTX SmartAudio / Tramp pad
-GPIO4 (RX) ──┘
+GPIO21 (TX) ──┬──── VTX SmartAudio / Tramp pad
+GPIO20 (RX) ──┘
 ```
 
 Both buses are single-wire half-duplex. Each UART's TX and RX pins are tied together and to the signal wire, so the

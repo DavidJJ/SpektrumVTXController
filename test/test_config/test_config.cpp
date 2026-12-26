@@ -99,6 +99,50 @@ void test_json_roundtrip_ap_settings() {
     TEST_ASSERT_EQUAL_STRING("client",    restored.wifiMode);
 }
 
+void test_wifi_auto_off_defaults_on() {
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    TEST_ASSERT_TRUE(cfg.wifiAutoOff);
+}
+
+void test_wifi_auto_off_roundtrip() {
+    VtxConfig original;
+    original.loadDefaults();
+    original.wifiAutoOff = false;
+    JsonDocument doc;
+    original.toJson(doc);
+
+    VtxConfig restored;
+    restored.loadDefaults();
+    restored.fromJson(doc);
+    TEST_ASSERT_FALSE(restored.wifiAutoOff);
+}
+
+void test_wifi_auto_off_missing_or_invalid_keeps_value() {
+    // A config saved before the setting existed keeps the default (on)
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    JsonDocument doc;
+    doc["band"] = 2;
+    cfg.fromJson(doc);
+    TEST_ASSERT_TRUE(cfg.wifiAutoOff);
+
+    doc["wifiAutoOff"] = "no";
+    cfg.fromJson(doc);
+    TEST_ASSERT_TRUE(cfg.wifiAutoOff);
+}
+
+void test_export_keeps_wifi_auto_off_without_wifi() {
+    // Not a network setting, so it goes in every export
+    VtxConfig cfg;
+    cfg.loadDefaults();
+    cfg.wifiAutoOff = false;
+    JsonDocument doc;
+    cfg.toExportJson(doc, false);
+    TEST_ASSERT_TRUE(doc["wifiAutoOff"].is<bool>());
+    TEST_ASSERT_FALSE(doc["wifiAutoOff"].as<bool>());
+}
+
 void test_default_power_map_entry_count() {
     VtxConfig cfg;
     cfg.loadDefaults();
@@ -342,5 +386,9 @@ int main(int argc, char **argv) {
     RUN_TEST(test_export_with_wifi_includes_wifi_keys);
     RUN_TEST(test_export_has_version);
     RUN_TEST(test_export_without_wifi_keeps_target_wifi_on_load);
+    RUN_TEST(test_wifi_auto_off_defaults_on);
+    RUN_TEST(test_wifi_auto_off_roundtrip);
+    RUN_TEST(test_wifi_auto_off_missing_or_invalid_keeps_value);
+    RUN_TEST(test_export_keeps_wifi_auto_off_without_wifi);
     return UNITY_END();
 }

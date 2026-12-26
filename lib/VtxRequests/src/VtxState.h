@@ -1,12 +1,14 @@
 #pragma once
 #include <stdint.h>
 
+// Everything the OLED and the web UI show, built by VtxRequests::state().
+// The web UI receives it as the SSE "state" event.
 struct VtxState {
-    uint8_t  srxlBand;
-    uint8_t  srxlChannel;
+    uint8_t  srxlBand;           // commanded band/channel/power: the last accepted request
+    uint8_t  srxlChannel;        // from the receiver or the web UI, or the saved config at boot
     uint8_t  powerLevel;
-    bool     pitMode;
-    uint16_t activeFreqMhz;
+    bool     pitMode;            // pit mode as the VTX reports it (also sent in telemetry)
+    uint16_t activeFreqMhz;      // frequency-table entry for srxlBand/srxlChannel
     bool     vtxLinked;
     bool     srxlActive;         // receiver link up (SRXL2 handshake done, or satellite frames arriving)
     uint8_t  rxType;             // RxType: 0 detecting, 1 SRXL2, 2 satellite

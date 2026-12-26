@@ -16,13 +16,16 @@ void Display::begin() {
 
 void Display::showStatus(uint8_t srxlBand, uint8_t srxlChannel,
                           uint16_t freqMhz, uint8_t powerLevel,
-                          bool vtxLinked, const char* rxName, bool rxActive) {
+                          bool vtxLinked, const char* rxName, bool rxActive,
+                          bool wifiOn) {
     char line1[24], line2[24], line3[24];
     snprintf(line1, sizeof(line1), "%s%d  %4uMHz",
              Display::bandName(srxlBand), srxlChannel + 1, freqMhz);
     snprintf(line2, sizeof(line2), "P:%d %s",
              powerLevel, vtxLinked ? "VTX:OK" : "VTX:--");
-    snprintf(line3, sizeof(line3), "%s:%s", rxName, rxActive ? "OK" : "--");
+    // Up to 14 characters ("SRXL2:OK W:OFF"): the most 5 px glyphs that fit in 72 px
+    snprintf(line3, sizeof(line3), "%s:%s W:%s", rxName, rxActive ? "OK" : "--",
+             wifiOn ? "ON" : "OFF");
 
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_5x7_tr);
