@@ -143,7 +143,7 @@ void setup() {
                                 config.apSsid,   config.apPass, config.apChannel,
                                 forceAp);
 
-    log_i("IP: %s  mode: %s", wifi.localIp(), sta ? "STA" : "AP");
+    log_i("IP: %s  mode: %s  http://%s.local", wifi.localIp(), sta ? "STA" : "AP", wifi.hostname());
     display.showWifiInfo(wifi.ssid(), wifi.localIp());
 
     log_i("web_ui begin");

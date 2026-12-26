@@ -75,7 +75,7 @@ void test_default_ap_ssid_set() {
     cfg.loadDefaults();
     TEST_ASSERT_EQUAL_STRING("ap", cfg.wifiMode);
     TEST_ASSERT_GREATER_THAN(0, (int)strlen(cfg.apSsid));
-    TEST_ASSERT_EQUAL_UINT8(3, cfg.apChannel);
+    TEST_ASSERT_EQUAL_UINT8(9, cfg.apChannel);
 }
 
 void test_json_roundtrip_ap_settings() {

@@ -24,7 +24,7 @@ var SPEKTRUM_POWER = [
 var cfg = {
   band: 0, channel: 0, powerLevel: 3,
   wifiMode: 'ap', wifiSsid: '', wifiPass: '',
-  apSsid: 'ESP32-VTX', apPass: '', apChannel: 3,
+  apSsid: 'SRXL-VTX-CTRL', apPass: '', apChannel: 9,
   protocol: 'smartaudio',
   receiver: 'auto',
   // 8 entries, one per Spektrum level (0-7).
@@ -97,9 +97,7 @@ function renderState(s) {
   }
 
   var sync = syncLine(s);
-  var syncEl = document.getElementById('st-sync');
-  syncEl.className   = 'sync-line ' + sync[0];
-  syncEl.textContent = sync[1];
+  setSyncLine(sync[0], sync[1]);
 
   var rx = s.rxType === 'srxl2' ? 'SRXL2' : s.rxType === 'satellite' ? 'SAT' : 'RX';
   document.getElementById('st-srxl').textContent = rx + (s.srxlActive ? ' OK' : ' —');
@@ -172,15 +170,19 @@ function syncLine(s) {
   }
 }
 
+function setSyncLine(cls, text) {
+  var el = document.getElementById('st-sync');
+  el.className   = 'sync-line ' + cls;
+  el.textContent = text;
+}
+
 // The browser reconnects by itself; the board resends state on connect.
 es.onerror = function() {
   document.getElementById('connDot').className  = 'conn-dot';
   document.getElementById('vtxDot').className   = 'dot dot-gray';
   document.getElementById('vtxStatusText').textContent = 'Controller unreachable';
   document.getElementById('vtxStatusSub').textContent  = 'Reconnecting… values below may be out of date';
-  var syncEl = document.getElementById('st-sync');
-  syncEl.className   = 'sync-line';
-  syncEl.textContent = '';
+  setSyncLine('', '');
 };
 
 // ── Load / Save config ────────────────────────────────────────────
@@ -273,12 +275,14 @@ document.querySelectorAll('.tab').forEach(function(tab) {
 });
 
 // ── VTX Tab ───────────────────────────────────────────────────────
+// Progress and the VTX's answer show in the status card's sync line, which
+// the board's state updates drive. Only failures before the request reaches
+// the controller are written there from here; the next state replaces them.
 async function applyVtxSettings() {
   var band    = parseInt(document.getElementById('vtxBand').value);
   var channel = parseInt(document.getElementById('vtxChannel').value);
-  var msg = document.getElementById('vtxMsg');
   if (!cfg.freqTable[band][channel]) {
-    showMsg(msg, 'err', BAND[band] + (channel + 1) + ' has no frequency set. Add one under Config first.');
+    setSyncLine('err', '✗ ' + BAND[band] + (channel + 1) + ' has no frequency set. Add one under Config first.');
     return;
   }
   cfg.band       = band;
@@ -291,54 +295,25 @@ async function applyVtxSettings() {
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ band: cfg.band, channel: cfg.channel, powerLevel: cfg.powerLevel }),
     });
-    if (!res.ok) {
-      showMsg(msg, 'err', 'Error: ' + await errorText(res));
-      return;
-    }
-    // The firmware only queued the request; wait for the VTX to report it back.
-    var body = await res.json();
-    msg.className   = 'status-msg pending';
-    msg.textContent = 'Sent. Waiting for the VTX to confirm…';
-    waitForVtx(msg, body.seq, Date.now() + 8000);
+    if (!res.ok) setSyncLine('err', '✗ Not sent: ' + await errorText(res));
   } catch (err) {
-    showMsg(msg, 'err', 'Network error');
+    setSyncLine('err', '✗ Not sent: network error');
   }
-}
-
-// Waits until the state shows the firmware acted on request `seq`, then
-// reports what the VTX itself read back.
-function waitForVtx(msg, seq, deadline) {
-  var s = lastState;
-  if (s && s.reqSeq === seq) {
-    if (s.vtxSync === 2) {
-      showMsg(msg, 'ok', 'VTX confirmed: ' + vtxFreqText(s) + ', ' + powerLabel(s));
-      return;
-    }
-    if (s.vtxSync === 3) {
-      showMsg(msg, 'err', 'VTX did not accept. Requested ' + requestText(s) +
-                          '; VTX reports ' + vtxFreqText(s) + ', ' + powerLabel(s));
-      return;
-    }
-  }
-  if (Date.now() > deadline) {
-    var why = !s ? 'no status from the controller'
-            : s.reqSeq !== seq ? 'the controller has not picked up the request'
-            : !s.vtxLinked ? 'the VTX is not responding'
-            : 'requested ' + requestText(s) + '; VTX reports ' + vtxFreqText(s) + ', ' + powerLabel(s);
-    showMsg(msg, 'err', 'No confirmation: ' + why + '.');
-    return;
-  }
-  setTimeout(function() { waitForVtx(msg, seq, deadline); }, 250);
 }
 
 // ── WiFi Tab ──────────────────────────────────────────────────────
 function setWifiMode(mode, silent) {
   cfg.wifiMode = mode;
   var isAp = mode === 'ap';
-  document.getElementById('modeApBtn').classList.toggle('active', isAp);
-  document.getElementById('modeClientBtn').classList.toggle('active', !isAp);
+  var apBtn = document.getElementById('modeApBtn');
+  var clientBtn = document.getElementById('modeClientBtn');
+  apBtn.classList.toggle('active', isAp);
+  clientBtn.classList.toggle('active', !isAp);
+  apBtn.setAttribute('aria-selected', isAp);
+  clientBtn.setAttribute('aria-selected', !isAp);
   document.getElementById('apSection').classList.toggle('hidden', !isAp);
   document.getElementById('clientSection').classList.toggle('hidden', isAp);
+  document.getElementById('clientStatusCard').classList.toggle('hidden', isAp);
 }
 
 async function saveWifiSettings() {
@@ -409,6 +384,10 @@ async function loadWifiStatus() {
     document.getElementById('connIp').textContent = w.connected ? w.ip : '—';
     document.getElementById('connGw').textContent = w.connected ? w.gateway : '—';
     if (!w.connected) document.getElementById('apAddressVal').textContent = w.ip;
+    // Named after the hotspot in both modes (Bonjour/mDNS)
+    var host = w.hostname ? w.hostname + '.local' : '—';
+    document.getElementById('apHostVal').textContent = host;
+    document.getElementById('connHost').textContent  = host;
   } catch (err) {
     console.warn('loadWifiStatus failed');
   }
@@ -481,21 +460,75 @@ async function saveConfig() {
   }
 }
 
+// The frequency table and the power map share one card, switched by its tabs.
+function setConfigTable(which) {
+  var freq = which === 'freq';
+  var freqBtn = document.getElementById('tableFreqBtn');
+  var pmapBtn = document.getElementById('tablePmapBtn');
+  freqBtn.classList.toggle('active', freq);
+  pmapBtn.classList.toggle('active', !freq);
+  freqBtn.setAttribute('aria-selected', freq);
+  pmapBtn.setAttribute('aria-selected', !freq);
+  document.getElementById('freqCard').classList.toggle('hidden', !freq);
+  document.getElementById('pmapCard').classList.toggle('hidden', freq);
+}
+
 function updateExportWarning() {
   document.getElementById('exportWifiWarn').classList.toggle('hidden',
     !document.getElementById('exportWifi').checked);
 }
 
-// The server sends Content-Disposition: attachment, so the browser saves the
-// file and stays on this page
+// Export asks for a file name first, defaulting to the hotspot name, so
+// exports from several controllers don't all land as the same file.
+var EXPORT_DEFAULT_NAME = 'spektrum-vtx-config';
+
+// A name every OS accepts: characters that are illegal in file names somewhere
+// (\ / : * ? " < > | and control characters) become hyphens, and a trailing
+// ".json" is dropped because the page adds it.
+function exportFileBase(name) {
+  var base = String(name || '')
+    .replace(/[\\/:*?"<>|\x00-\x1f]+/g, '-')
+    .replace(/\.json$/i, '')
+    .replace(/^[\s.-]+|[\s.-]+$/g, '');
+  return base || EXPORT_DEFAULT_NAME;
+}
+
 function exportConfig() {
+  var input = document.getElementById('exportName');
+  input.value = exportFileBase(cfg.apSsid);
+  document.getElementById('exportModalWifiWarn').classList.toggle('hidden',
+    !document.getElementById('exportWifi').checked);
+  showModal('exportModal');
+  input.focus();
+  input.select();
+}
+
+// Fetched rather than linked: the server's Content-Disposition names the file
+// spektrum-vtx-config.json, and that wins over a link's download attribute.
+async function confirmExport() {
   var wifi = document.getElementById('exportWifi').checked ? '1' : '0';
-  var a = document.createElement('a');
-  a.href = '/api/export?wifi=' + wifi;
-  a.download = 'spektrum-vtx-config.json';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  var name = exportFileBase(document.getElementById('exportName').value) + '.json';
+  var msg  = document.getElementById('configMsg');
+  hideModal('exportModal');
+  try {
+    var res = await fetch('/api/export?wifi=' + wifi);
+    if (!res.ok) {
+      showMsg(msg, 'err', 'Export failed: ' + await errorText(res));
+      return;
+    }
+    var url = URL.createObjectURL(await res.blob());
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // Some browsers read the blob after click() returns
+    setTimeout(function() { URL.revokeObjectURL(url); }, 10000);
+    showMsg(msg, 'ok', 'Exported ' + name + '.');
+  } catch (err) {
+    showMsg(msg, 'err', 'Export failed: network error');
+  }
 }
 
 function renderBandGroups() {
@@ -656,8 +689,8 @@ function confirmDelete() {
 
 // ── File Imports ──────────────────────────────────────────────────
 // Two imports share one hidden file input:
-//   'vtxctlr'    — this controller's own export (Backup card), a full restore
-//   'betaflight' — a Betaflight VTX table file (Frequency Table card), which
+//   'vtxctlr'    — this controller's own export, a full restore
+//   'betaflight' — a Betaflight VTX table file, which
 //                  only fills the frequency table and the power map
 // Each one recognises the other's file and points the user to it, instead
 // of half-loading it.
@@ -700,7 +733,7 @@ function isVtxctlrFile(data) {
 function applyBetaflightImport(data, msg) {
   if (!data.vtx_table) {
     showMsg(msg, 'err', isVtxctlrFile(data)
-      ? 'This is a VTXCTLR config. Use Import VTXCTLR Config under Backup.'
+      ? 'This is a VTXCTLR config. Use Import VTXCTLR Config instead.'
       : 'Not a Betaflight VTX table: no "vtx_table".');
     return;
   }
@@ -766,7 +799,7 @@ async function applyVtxctlrImport(data, msg) {
 // Returns {config, restored, skipped} with only the valid fields, or {error}.
 function parseVtxctlrConfig(data) {
   if (data.vtx_table) {
-    return {error: 'This is a Betaflight VTX table. Use Import Betaflight VTX Table under Frequency Table.'};
+    return {error: 'This is a Betaflight VTX table. Use Import Betaflight VTX Table instead.'};
   }
   if (!isVtxctlrFile(data)) {
     return {error: 'Not a VTXCTLR config: expected "version" and "freqTable" from Export Config.'};

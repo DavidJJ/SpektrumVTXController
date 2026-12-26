@@ -81,20 +81,16 @@
         ],
         "powerlevels_list": [
             {
-                "value": 14,
+                "value": 25,
                 "label": "25 "
             },
             {
-                "value": 20,
-                "label": "100"
-            },
-            {
-                "value": 23,
+                "value": 200,
                 "label": "200"
             },
             {
-                "value": 26,
-                "label": "400"
+                "value": 400,
+                "label": "500"
             }
         ]
     }

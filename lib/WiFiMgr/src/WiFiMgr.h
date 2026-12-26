@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "Hostname.h"
 
 class WiFiMgr {
 public:
@@ -12,9 +13,12 @@ public:
     bool isStation() const { return mIsStation; }
     const char* localIp() const { return mIp; }
     const char* ssid() const { return mSsid; }
+    // Bonjour/DHCP name, from the hotspot name (see hostnameFromSsid)
+    const char* hostname() const { return mHostname; }
 
 private:
     bool mIsStation  = false;
     char mIp[20]     = "0.0.0.0";
     char mSsid[33]   = "";
+    char mHostname[HOSTNAME_MAX_LEN + 1] = "";
 };
