@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "pins.h"
 #include "Display.h"
+#include "ScreenSelector.h"
 #include "VtxConfig.h"
 #include "ConfigStore.h"
 #include "WiFiMgr.h"
@@ -38,15 +39,7 @@ static HdZero     hdZeroDriver;
 static VtxProtocol* vtx = &saDriver;
 static VtxRequests requests(config);
 
-static uint32_t last_display_update = 0;
-static constexpr uint32_t DISPLAY_INTERVAL_MS  = 500;
-static constexpr uint32_t BOOT_WIFI_DISPLAY_MS = 10000;
-static constexpr uint32_t MESSAGE_MS           = 2000;
-
-enum DisplayMode { MODE_WIFI, MODE_VTX };
-static DisplayMode   displayMode   = MODE_WIFI;
-static uint32_t      bootWifiEndMs = 0;
-static uint32_t      messageEndMs  = 0;  // a short message holds the OLED until then
+static ScreenSelector screens;
 static ButtonGesture button;
 
 // printf and ESP-IDF's own component logs default to the UART0 console, and
@@ -102,7 +95,7 @@ static void showWifiAction(WifiPolicy::Action action, uint32_t now, const char* 
     } else {
         return;
     }
-    messageEndMs = (now + MESSAGE_MS) | 1;  // 0 means "no message"
+    screens.message(now);
 }
 
 static void logWifiState(WifiControl::State before) {
@@ -169,7 +162,7 @@ void setup() {
     log_i("vtx begin (%s)", config.protocol);
     requests.begin(vtx, config.protocol);
 
-    bootWifiEndMs = millis() + BOOT_WIFI_DISPLAY_MS;
+    screens.begin(millis());
 }
 
 void loop() {
@@ -225,10 +218,7 @@ void loop() {
     // held): Wi-Fi on/off. The button is active low.
     switch (button.update(digitalRead(PIN_BUTTON) == LOW, now)) {
     case Gesture::SHORT_PRESS:
-        displayMode   = (displayMode == MODE_VTX) ? MODE_WIFI : MODE_VTX;
-        bootWifiEndMs = 0;
-        messageEndMs  = 0;
-        last_display_update = now - DISPLAY_INTERVAL_MS - 1;  // redraw now
+        screens.switchScreen();
         break;
     case Gesture::LONG_PRESS:
         showWifiAction(wifiCtl.toggle(now), now, "button");
@@ -238,34 +228,25 @@ void loop() {
     }
     showWifiAction(wifiCtl.tick(now, state.srxlActive, config.wifiAutoOff), now, "RX linked");
     logWifiState(wifiBefore);
-    if (messageEndMs && static_cast<int32_t>(now - messageEndMs) >= 0) {
-        messageEndMs = 0;
-        last_display_update = now - DISPLAY_INTERVAL_MS - 1;
-    }
 
-    if (bootWifiEndMs && now >= bootWifiEndMs) {
-        displayMode   = MODE_VTX;
-        bootWifiEndMs = 0;
-    }
-
-    if (now - last_display_update > DISPLAY_INTERVAL_MS) {
-        last_display_update = now;
-        if (messageEndMs) {
-            // leave the Wi-Fi message up
-        } else if (displayMode == MODE_WIFI) {
-            switch (wifiCtl.state()) {
-            case WifiControl::State::OFF:    display.showMessage("WiFi OFF", "Hold btn 2s"); break;
-            case WifiControl::State::CONNECTING: display.showMessage("WiFi...", wifi.ssid());    break;
-            default:                         display.showWifiInfo(wifi.ssid(), wifi.localIp());
-            }
-        } else {
-            display.showStatus(state.srxlBand, state.srxlChannel,
-                               state.activeFreqMhz, state.powerLevel,
-                               state.vtxLinked, rxName(rxType, true), state.srxlActive,
-                               wifiCtl.isOn());
+    switch (screens.tick(now)) {
+    case Screen::WIFI:
+        switch (wifiCtl.state()) {
+        case WifiControl::State::OFF:        display.showMessage("WiFi OFF", "Hold btn 2s"); break;
+        case WifiControl::State::CONNECTING: display.showMessage("WiFi...", wifi.ssid());    break;
+        default:                             display.showWifiInfo(wifi.ssid(), wifi.localIp());
         }
-        digitalWrite(PIN_LED, state.srxlActive ? LOW : HIGH);
+        break;
+    case Screen::VTX:
+        display.showStatus(state.srxlBand, state.srxlChannel,
+                           state.activeFreqMhz, state.powerLevel,
+                           state.vtxLinked, rxName(rxType, true), state.srxlActive,
+                           wifiCtl.isOn());
+        break;
+    case Screen::NONE:
+        break;
     }
+    digitalWrite(PIN_LED, state.srxlActive ? LOW : HIGH);
 
     static VtxState last_pushed = {};
     if (memcmp(&state, &last_pushed, sizeof(VtxState)) != 0) {
