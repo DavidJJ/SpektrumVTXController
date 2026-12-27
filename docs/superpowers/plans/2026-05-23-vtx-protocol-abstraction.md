@@ -74,7 +74,7 @@ public:
 - [ ] **Step 2: Verify build**
 
 ```bash
-cd /Users/davidjust/Projects/SpektrumVTXController && platformio run
+cd <repo> && platformio run
 ```
 
 Expected: compiles successfully. No existing code includes this file yet, so no changes cascade.
@@ -344,7 +344,7 @@ bool SmartAudio::setPitMode(bool enable, VtxStatus& out) {
 - [ ] **Step 3: Run existing tests — expect all pass**
 
 ```bash
-cd /Users/davidjust/Projects/SpektrumVTXController && platformio test --environment native
+cd <repo> && platformio test --environment native
 ```
 
 Expected: all 49 existing tests pass. The static methods used by `test_smartaudio` are unchanged.
@@ -427,7 +427,7 @@ RUN_TEST(test_toVtxStatus_sa_v21_fields);
 - [ ] **Step 3: Run tests — expect all pass**
 
 ```bash
-cd /Users/davidjust/Projects/SpektrumVTXController && platformio test --environment native
+cd <repo> && platformio test --environment native
 ```
 
 Expected: 51 tests, all pass. The two new tests call `SmartAudio::toVtxStatus` which is compiled outside `#ifndef UNIT_TEST` and is fully testable in the native environment.
@@ -597,7 +597,7 @@ To:
 - [ ] **Step 4: Run tests — expect all pass**
 
 ```bash
-cd /Users/davidjust/Projects/SpektrumVTXController && platformio test --environment native
+cd <repo> && platformio test --environment native
 ```
 
 Expected: 51 tests pass. `VtxState` is not directly used by any unit tests, but a compile failure here would indicate a missed reference.
@@ -855,7 +855,7 @@ void loop() {
 - [ ] **Step 2: Build firmware**
 
 ```bash
-cd /Users/davidjust/Projects/SpektrumVTXController && platformio run
+cd <repo> && platformio run
 ```
 
 Expected: compiles and links successfully with no errors.
