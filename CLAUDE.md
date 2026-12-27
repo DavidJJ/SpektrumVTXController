@@ -16,7 +16,7 @@ SpektrumVTXController is an ESP32-C3 project that translates Spektrum SRXL2 VTX 
 platformio run                   # Build
 platformio run --target upload   # Build and flash to device
 platformio run --target clean    # Clean build artifacts
-platformio test                  # Run unit tests
+platformio test -e native        # Run unit tests on the Mac (plain `run` skips this env)
 node --watch tools/mock-server.js  # Serve data/ web UI with a fake API on :8080 (/mock switches scenarios)
 ```
 
