@@ -133,6 +133,54 @@ void test_auto_off_during_message_waits_for_it() {
     TEST_ASSERT_EQUAL(Screen::OFF, s.tick(m + ScreenSelector::MESSAGE_MS + 1));
 }
 
+void test_vtx_change_wakes_off_display_for_a_minute() {
+    s.tick(OFF_AT + 1);
+    const uint32_t w = OFF_AT + 5000;
+    s.wake(w);
+    TEST_ASSERT_EQUAL(Screen::VTX, s.tick(w + 10));
+    s.tick(w + ScreenSelector::AUTO_OFF_MS - 10);
+    TEST_ASSERT_EQUAL(Screen::VTX, s.current());
+    TEST_ASSERT_EQUAL(Screen::OFF, s.tick(w + ScreenSelector::AUTO_OFF_MS + 1));
+}
+
+void test_vtx_change_restarts_the_minute() {
+    const uint32_t w = OFF_AT - 1000;  // still in the first minute
+    s.wake(w);
+    s.tick(OFF_AT + 100);
+    TEST_ASSERT_EQUAL(Screen::VTX, s.current());
+    s.tick(w + ScreenSelector::AUTO_OFF_MS + 1);
+    TEST_ASSERT_EQUAL(Screen::OFF, s.current());
+}
+
+void test_vtx_change_keeps_boot_wifi_screen() {
+    s.wake(T0 + 500);
+    TEST_ASSERT_EQUAL(Screen::WIFI, s.current());
+}
+
+void test_vtx_change_leaves_user_wake_on() {
+    s.tick(OFF_AT + 1);
+    s.switchScreen();  // user wakes: VTX, stays on
+    s.wake(OFF_AT + 100);
+    s.tick(OFF_AT + 100 + 2 * ScreenSelector::AUTO_OFF_MS);
+    TEST_ASSERT_EQUAL(Screen::VTX, s.current());
+}
+
+void test_vtx_change_wakes_after_user_turned_it_off() {
+    s.switchScreen();  // off, by the user
+    const uint32_t w = T0 + 1000;
+    s.wake(w);
+    TEST_ASSERT_EQUAL(Screen::VTX, s.tick(w + 10));
+    TEST_ASSERT_EQUAL(Screen::OFF, s.tick(w + ScreenSelector::AUTO_OFF_MS + 1));
+}
+
+void test_press_during_vtx_wake_keeps_it_on() {
+    s.tick(OFF_AT + 1);
+    s.wake(OFF_AT + 100);
+    s.switchScreen();  // VTX -> Wi-Fi, now the user's choice
+    s.tick(OFF_AT + 100 + 2 * ScreenSelector::AUTO_OFF_MS);
+    TEST_ASSERT_EQUAL(Screen::WIFI, s.current());
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_boot_shows_wifi_screen_then_vtx);
@@ -149,5 +197,11 @@ int main() {
     RUN_TEST(test_automatic_message_not_shown_while_off);
     RUN_TEST(test_button_message_shows_while_off_then_powers_down_again);
     RUN_TEST(test_auto_off_during_message_waits_for_it);
+    RUN_TEST(test_vtx_change_wakes_off_display_for_a_minute);
+    RUN_TEST(test_vtx_change_restarts_the_minute);
+    RUN_TEST(test_vtx_change_keeps_boot_wifi_screen);
+    RUN_TEST(test_vtx_change_leaves_user_wake_on);
+    RUN_TEST(test_vtx_change_wakes_after_user_turned_it_off);
+    RUN_TEST(test_press_during_vtx_wake_keeps_it_on);
     return UNITY_END();
 }

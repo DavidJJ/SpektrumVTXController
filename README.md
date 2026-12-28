@@ -310,7 +310,9 @@ The boot button has two gestures:
 While Wi-Fi is off the Wi-Fi screen shows `WiFi OFF`, and while it is joining a network, `WiFi...`.
 
 The OLED turns itself off 1 minute after boot. A short press wakes it on the status screen, and from then on it stays
-on until the next power-up (any short press in the first minute also keeps it on). While the OLED is off, a 2-second
+on until you press it to off (any short press in the first minute also keeps it on). While it is off, a VTX change from
+the radio or the web UI wakes it on the status screen for 1 minute, then it goes dark again; a change while that minute
+runs starts it over. While the OLED is off, a 2-second
 hold still flashes `WiFi ON` or `WiFi OFF`, then the OLED goes dark again.
 
 The blue LED is on while the receiver link is up, and off when nothing is heard from the receiver.

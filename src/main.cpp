@@ -180,7 +180,9 @@ void loop() {
 
     VtxPacket pkt{};
     if (srxl2.takeVtxCommand(pkt)) {
-        switch (requests.onReceiver(pkt)) {
+        const VtxRequests::Outcome outcome = requests.onReceiver(pkt);
+        if (outcome != VtxRequests::Outcome::REPEAT) screens.wake(millis());
+        switch (outcome) {
         case VtxRequests::Outcome::REPEAT:
             break;
         case VtxRequests::Outcome::APPLIED:
@@ -202,6 +204,7 @@ void loop() {
               config.freqTable[webCmd.band][webCmd.channel], webCmd.powerLevel,
               config.vtxPowerMap[webCmd.powerLevel].outputValue);
         requests.onWeb(webCmd);
+        screens.wake(millis());
     }
 
     const uint32_t now = millis();

@@ -8,8 +8,11 @@ enum class Screen : uint8_t { NONE, WIFI, VTX, OFF };
 // - Boot shows the Wi-Fi screen (address to type in) for BOOT_WIFI_MS, then
 //   the VTX (status) screen.
 // - AUTO_OFF_MS after boot the display turns off, unless the button was
-//   pressed before then. Auto-off happens at most once per boot: after any
-//   short press the display stays as the user leaves it.
+//   pressed before then. After a short press the display stays as the user
+//   leaves it (on until the next press).
+// - A VTX change (wake()) while the display is off shows the VTX screen for
+//   AUTO_OFF_MS, then turns it off again; while the off-timer is running it
+//   restarts the timer. It does nothing while the user has the display on.
 // - A short press cycles VTX -> WIFI -> OFF -> VTX at once and ends the boot
 //   screen and any message.
 // - A message (drawn by the caller, e.g. "WiFi OFF") holds the display for
@@ -28,6 +31,7 @@ public:
 
     void begin(uint32_t now);
     void switchScreen();          // short press
+    void wake(uint32_t now);      // a VTX change was requested (receiver or web)
 
     // The caller wants to show a message. Returns true if it should draw it
     // now (and the selector then holds it); false while the display is off

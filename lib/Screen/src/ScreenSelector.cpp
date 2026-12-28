@@ -21,9 +21,19 @@ void ScreenSelector::switchScreen() {
     default:           _screen = Screen::VTX;  break;
     }
     _bootEnd   = 0;
-    _autoOff   = 0;  // the user has taken over: never auto-off again
+    _autoOff   = 0;  // the user has taken over: no auto-off until a VTX change wakes it
     _msgEnd    = 0;
     _redrawNow = true;
+}
+
+void ScreenSelector::wake(uint32_t now) {
+    if (_screen == Screen::OFF) {
+        _screen    = Screen::VTX;
+        _redrawNow = true;
+    } else if (!_autoOff) {
+        return;  // the user turned it on: leave it on
+    }
+    _autoOff = (now + AUTO_OFF_MS) | 1;
 }
 
 bool ScreenSelector::message(uint32_t now, bool fromButton) {
