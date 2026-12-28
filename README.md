@@ -295,10 +295,16 @@ For the first 10 seconds after boot the OLED shows the Wi-Fi network name and IP
 status screen:
 
 ```
-R1  5658MHz      band + channel, and its frequency from the table
-P:3 VTX:OK       Spektrum power level, and whether the VTX answers (VTX:-- = no reply)
+R1  5658MHz      band + channel and frequency the VTX reports it is on
+P:3 VTX:OK PIT   Spektrum power level for the power the VTX reports; whether it answers (VTX:-- = no reply); PIT in pit mode
 SRXL2:OK W:ON    receiver type (SRXL2, SAT, or RX while detecting) and whether it is sending; Wi-Fi on or off
 ```
+
+The first two lines are what the VTX itself reports (read about once a second), not what was requested, so they show
+where the VTX really is after power-up and whether a change took. Until the VTX first answers they show dashes
+(`--  ----MHz`, `P:-`). Tramp VTXs report only the frequency, so the band and channel come from the frequency table
+(or from the request, when the frequency matches it). `--` in place of the channel means the frequency is not in the
+table; `P:?` means the power value is not in the power map.
 
 The boot button has two gestures:
 

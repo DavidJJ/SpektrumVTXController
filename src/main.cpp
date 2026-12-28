@@ -6,6 +6,7 @@
 #include "pins.h"
 #include "Display.h"
 #include "ScreenSelector.h"
+#include "VtxShown.h"
 #include "VtxConfig.h"
 #include "ConfigStore.h"
 #include "WiFiMgr.h"
@@ -241,10 +242,8 @@ void loop() {
         }
         break;
     case Screen::VTX:
-        display.showStatus(state.srxlBand, state.srxlChannel,
-                           state.activeFreqMhz, state.powerLevel,
-                           state.vtxLinked, rxName(rxType, true), state.srxlActive,
-                           wifiCtl.isOn());
+        display.showStatus(vtxShown(state, config), state.vtxLinked, rxName(rxType, true),
+                           state.srxlActive, wifiCtl.isOn());
         break;
     case Screen::OFF:
         display.off();

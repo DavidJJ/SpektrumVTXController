@@ -26,15 +26,24 @@ void Display::wake() {
     _asleep = false;
 }
 
-void Display::showStatus(uint8_t srxlBand, uint8_t srxlChannel,
-                          uint16_t freqMhz, uint8_t powerLevel,
-                          bool vtxLinked, const char* rxName, bool rxActive,
-                          bool wifiOn) {
+void Display::showStatus(const VtxShown& vtx, bool vtxLinked, const char* rxName,
+                         bool rxActive, bool wifiOn) {
     char line1[24], line2[24], line3[24];
-    snprintf(line1, sizeof(line1), "%s%d  %4uMHz",
-             Display::bandName(srxlBand), srxlChannel + 1, freqMhz);
-    snprintf(line2, sizeof(line2), "P:%d %s",
-             powerLevel, vtxLinked ? "VTX:OK" : "VTX:--");
+    // Dashes until the VTX has answered: never show the request as if it were real
+    if (!vtx.valid) {
+        snprintf(line1, sizeof(line1), "--  ----MHz");
+    } else if (vtx.band == VTX_NO_CHANNEL) {
+        snprintf(line1, sizeof(line1), "--  %4uMHz", vtx.freqMhz);
+    } else {
+        snprintf(line1, sizeof(line1), "%s%d  %4uMHz",
+                 Display::bandName(vtx.band), vtx.channel + 1, vtx.freqMhz);
+    }
+    char power[4];
+    if (!vtx.valid)               snprintf(power, sizeof(power), "-");
+    else if (vtx.powerLevel >= VTX_POWER_LEVELS) snprintf(power, sizeof(power), "?");  // value not in the power map
+    else                          snprintf(power, sizeof(power), "%u", vtx.powerLevel);
+    snprintf(line2, sizeof(line2), "P:%s %s%s", power, vtxLinked ? "VTX:OK" : "VTX:--",
+             vtx.valid && vtx.pitMode ? " PIT" : "");
     // Up to 14 characters ("SRXL2:OK W:OFF"): the most 5 px glyphs that fit in 72 px
     snprintf(line3, sizeof(line3), "%s:%s W:%s", rxName, rxActive ? "OK" : "--",
              wifiOn ? "ON" : "OFF");

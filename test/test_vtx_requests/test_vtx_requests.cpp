@@ -1,5 +1,6 @@
 #include <unity.h>
 #include "VtxRequests.h"
+#include "VtxShown.h"
 
 // Fake VTX that does what it is told and reports it back
 class FakeVtx : public VtxProtocol {
@@ -151,6 +152,59 @@ void test_request_fields_follow_controller() {
     TEST_ASSERT_EQUAL_UINT16(cfg.vtxPowerMap[3].outputValue, s.reqPowerValue);
 }
 
+// ── What the OLED shows: the VTX's report, not the request ──
+
+void test_shown_invalid_until_vtx_answers() {
+    TEST_ASSERT_FALSE(vtxShown(req->state(), cfg).valid);
+}
+
+void test_shown_is_where_the_vtx_really_is_not_the_saved_config() {
+    // VTX powered up on its own channel; nothing has been requested yet
+    const uint16_t f = cfg.freqTable[4][2];
+    vtx->state.freqMhz    = f;
+    vtx->state.powerValue = cfg.vtxPowerMap[4].outputValue;
+    vtx->state.pitMode    = true;
+    run(VtxController::CMD_GAP_MS);
+    const VtxShown v = vtxShown(req->state(), cfg);
+    TEST_ASSERT_TRUE(v.valid);
+    TEST_ASSERT_EQUAL_UINT16(f, v.freqMhz);
+    TEST_ASSERT_EQUAL_UINT16(f, cfg.freqTable[v.band][v.channel]);  // named from the table
+    TEST_ASSERT_NOT_EQUAL(0xFF, v.powerLevel);  // defaults share values: first level wins
+    TEST_ASSERT_EQUAL_UINT16(cfg.vtxPowerMap[4].outputValue, cfg.vtxPowerMap[v.powerLevel].outputValue);
+    TEST_ASSERT_TRUE(v.pitMode);
+}
+
+void test_shown_uses_the_vtx_reported_channel() {
+    vtx->state.freqMhz = cfg.freqTable[2][5];
+    vtx->state.band    = 2;
+    vtx->state.channel = 5;
+    run(VtxController::CMD_GAP_MS);
+    const VtxShown v = vtxShown(req->state(), cfg);
+    TEST_ASSERT_EQUAL_UINT8(2, v.band);
+    TEST_ASSERT_EQUAL_UINT8(5, v.channel);
+}
+
+void test_shown_mhz_only_vtx_keeps_the_requested_twin_channel() {
+    // R7 and F8 are both 5880 MHz; a Tramp VTX only reports the MHz
+    TEST_ASSERT_EQUAL_UINT16(cfg.freqTable[0][7], cfg.freqTable[1][6]);
+    req->onReceiver(packet(1, 6, 1));
+    run(2000);
+    const VtxShown v = vtxShown(req->state(), cfg);
+    TEST_ASSERT_EQUAL_UINT16(cfg.freqTable[1][6], v.freqMhz);
+    TEST_ASSERT_EQUAL_UINT8(1, v.band);
+    TEST_ASSERT_EQUAL_UINT8(6, v.channel);
+}
+
+void test_shown_frequency_outside_table_has_no_channel() {
+    vtx->state.freqMhz    = 5001;
+    vtx->state.powerValue = 9999;
+    run(VtxController::CMD_GAP_MS);
+    const VtxShown v = vtxShown(req->state(), cfg);
+    TEST_ASSERT_EQUAL_UINT16(5001, v.freqMhz);
+    TEST_ASSERT_EQUAL_UINT8(VTX_NO_CHANNEL, v.band);
+    TEST_ASSERT_EQUAL_UINT8(0xFF, v.powerLevel);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_commanded_state_starts_from_config);
@@ -164,5 +218,10 @@ int main() {
     RUN_TEST(test_telemetry_reports_commanded_channel_and_vtx_pit_mode);
     RUN_TEST(test_receiver_link_and_type_reach_state);
     RUN_TEST(test_request_fields_follow_controller);
+    RUN_TEST(test_shown_invalid_until_vtx_answers);
+    RUN_TEST(test_shown_is_where_the_vtx_really_is_not_the_saved_config);
+    RUN_TEST(test_shown_uses_the_vtx_reported_channel);
+    RUN_TEST(test_shown_mhz_only_vtx_keeps_the_requested_twin_channel);
+    RUN_TEST(test_shown_frequency_outside_table_has_no_channel);
     return UNITY_END();
 }
