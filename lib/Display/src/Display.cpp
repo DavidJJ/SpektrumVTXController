@@ -14,6 +14,18 @@ void Display::begin() {
     u8g2.setBusClock(400000);
 }
 
+void Display::off() {
+    if (_asleep) return;
+    u8g2.setPowerSave(1);
+    _asleep = true;
+}
+
+void Display::wake() {
+    if (!_asleep) return;
+    u8g2.setPowerSave(0);
+    _asleep = false;
+}
+
 void Display::showStatus(uint8_t srxlBand, uint8_t srxlChannel,
                           uint16_t freqMhz, uint8_t powerLevel,
                           bool vtxLinked, const char* rxName, bool rxActive,
@@ -33,6 +45,7 @@ void Display::showStatus(uint8_t srxlBand, uint8_t srxlChannel,
     u8g2.drawStr(0, 20, line2);
     u8g2.drawStr(0, 32, line3);
     u8g2.sendBuffer();
+    wake();
 }
 
 void Display::showWifiInfo(const char* ssid, const char* ip) {
@@ -44,6 +57,7 @@ void Display::showWifiInfo(const char* ssid, const char* ip) {
     u8g2.drawStr(0, 8,  l1);
     u8g2.drawStr(0, 20, l2);
     u8g2.sendBuffer();
+    wake();
 }
 
 void Display::showMessage(const char* line1, const char* line2) {
@@ -52,6 +66,7 @@ void Display::showMessage(const char* line1, const char* line2) {
     u8g2.drawStr(0, 12, line1);
     if (line2) u8g2.drawStr(0, 26, line2);
     u8g2.sendBuffer();
+    wake();
 }
 
 const char* Display::bandName(uint8_t srxlBand) {

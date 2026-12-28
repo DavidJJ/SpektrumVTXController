@@ -8,20 +8,28 @@ static bool reached(uint32_t now, uint32_t t) {
 void ScreenSelector::begin(uint32_t now) {
     _screen    = Screen::WIFI;
     _bootEnd   = (now + BOOT_WIFI_MS) | 1;  // 0 means "over"
+    _autoOff   = (now + AUTO_OFF_MS) | 1;   // 0 means "none pending"
     _msgEnd    = 0;
     _last      = now;
     _redrawNow = false;
 }
 
 void ScreenSelector::switchScreen() {
-    _screen    = (_screen == Screen::VTX) ? Screen::WIFI : Screen::VTX;
+    switch (_screen) {
+    case Screen::VTX:  _screen = Screen::WIFI; break;
+    case Screen::WIFI: _screen = Screen::OFF;  break;
+    default:           _screen = Screen::VTX;  break;
+    }
     _bootEnd   = 0;
+    _autoOff   = 0;  // the user has taken over: never auto-off again
     _msgEnd    = 0;
     _redrawNow = true;
 }
 
-void ScreenSelector::message(uint32_t now) {
+bool ScreenSelector::message(uint32_t now, bool fromButton) {
+    if (_screen == Screen::OFF && !fromButton) return false;
     _msgEnd = (now + MESSAGE_MS) | 1;  // 0 means "no message"
+    return true;
 }
 
 Screen ScreenSelector::tick(uint32_t now) {
@@ -33,7 +41,14 @@ Screen ScreenSelector::tick(uint32_t now) {
         _screen  = Screen::VTX;
         _bootEnd = 0;
     }
-    if (!_redrawNow && now - _last <= INTERVAL_MS) return Screen::NONE;
+    if (_autoOff && reached(now, _autoOff)) {
+        _screen    = Screen::OFF;
+        _autoOff   = 0;
+        _redrawNow = true;
+    }
+    // Off: power down once, then leave the panel alone
+    const bool due = _redrawNow || (_screen != Screen::OFF && now - _last > INTERVAL_MS);
+    if (!due) return Screen::NONE;
     _last      = now;
     _redrawNow = false;
     return _msgEnd ? Screen::NONE : _screen;
