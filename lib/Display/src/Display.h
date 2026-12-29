@@ -10,7 +10,11 @@ public:
                     bool wifiOn);
     void showWifiInfo(const char* ssid, const char* ip);
     void showMessage(const char* line1, const char* line2 = nullptr);
+    void off();  // panel power save; any show*() turns it back on
 
 private:
+    void wake();
+    bool _asleep = false;
+
     static const char* bandName(uint8_t srxlBand);
 };

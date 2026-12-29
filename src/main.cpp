@@ -84,18 +84,17 @@ static void logSync(const VtxState& before, const VtxState& now) {
           now.reqFreqMhz, now.reqPowerValue, now.vtxFreqMhz, now.vtxPowerValue);
 }
 
-// Says on the OLED for a moment what WifiControl just did
-static void showWifiAction(WifiPolicy::Action action, uint32_t now, const char* why) {
+// Says on the OLED for a moment what WifiControl just did. While the OLED is
+// off only the button's own action is shown.
+static void showWifiAction(WifiPolicy::Action action, uint32_t now, const char* why,
+                           bool fromButton) {
     if (action == WifiPolicy::Action::TURN_OFF) {
         log_i("[wifi] off (%s)", why);
-        display.showMessage("WiFi OFF", why);
+        if (screens.message(now, fromButton)) display.showMessage("WiFi OFF", why);
     } else if (action == WifiPolicy::Action::TURN_ON) {
         log_i("[wifi] on (%s)", why);
-        display.showMessage("WiFi ON", wifi.ssid());
-    } else {
-        return;
+        if (screens.message(now, fromButton)) display.showMessage("WiFi ON", wifi.ssid());
     }
-    screens.message(now);
 }
 
 static void logWifiState(WifiControl::State before) {
@@ -181,7 +180,9 @@ void loop() {
 
     VtxPacket pkt{};
     if (srxl2.takeVtxCommand(pkt)) {
-        switch (requests.onReceiver(pkt)) {
+        const VtxRequests::Outcome outcome = requests.onReceiver(pkt);
+        if (outcome != VtxRequests::Outcome::REPEAT) screens.wake(millis());
+        switch (outcome) {
         case VtxRequests::Outcome::REPEAT:
             break;
         case VtxRequests::Outcome::APPLIED:
@@ -203,6 +204,7 @@ void loop() {
               config.freqTable[webCmd.band][webCmd.channel], webCmd.powerLevel,
               config.vtxPowerMap[webCmd.powerLevel].outputValue);
         requests.onWeb(webCmd);
+        screens.wake(millis());
     }
 
     const uint32_t now = millis();
@@ -214,19 +216,20 @@ void loop() {
     srxl2.printDebug();
 
     const WifiControl::State wifiBefore = wifiCtl.state();
-    // Short press: switch screens. Long press (2 s, acted on while still
+    // Short press: cycle status -> Wi-Fi -> OLED off. Long press (2 s, acted on while still
     // held): Wi-Fi on/off. The button is active low.
     switch (button.update(digitalRead(PIN_BUTTON) == LOW, now)) {
     case Gesture::SHORT_PRESS:
         screens.switchScreen();
         break;
     case Gesture::LONG_PRESS:
-        showWifiAction(wifiCtl.toggle(now), now, "button");
+        showWifiAction(wifiCtl.toggle(now), now, "button", true);
         break;
     default:
         break;
     }
-    showWifiAction(wifiCtl.tick(now, state.srxlActive, config.wifiAutoOff), now, "RX linked");
+    showWifiAction(wifiCtl.tick(now, state.srxlActive, config.wifiAutoOff), now, "RX linked",
+                   false);
     logWifiState(wifiBefore);
 
     switch (screens.tick(now)) {
@@ -242,6 +245,9 @@ void loop() {
                            state.activeFreqMhz, state.powerLevel,
                            state.vtxLinked, rxName(rxType, true), state.srxlActive,
                            wifiCtl.isOn());
+        break;
+    case Screen::OFF:
+        display.off();
         break;
     case Screen::NONE:
         break;

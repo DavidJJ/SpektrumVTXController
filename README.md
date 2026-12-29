@@ -304,10 +304,16 @@ The boot button has two gestures:
 
 | Gesture | Action |
 |---|---|
-| Short press (under 1 second) | Switch between the status screen and the Wi-Fi screen |
+| Short press (under 1 second) | Cycle status screen → Wi-Fi screen → OLED off → status screen |
 | Hold for 2 seconds | Turn Wi-Fi on or off (see [Wi-Fi turns off in flight](#wi-fi-turns-off-in-flight)) |
 
 While Wi-Fi is off the Wi-Fi screen shows `WiFi OFF`, and while it is joining a network, `WiFi...`.
+
+The OLED turns itself off 1 minute after boot. A short press wakes it on the status screen, and from then on it stays
+on until you press it to off (any short press in the first minute also keeps it on). While it is off, a VTX change from
+the radio or the web UI wakes it on the status screen for 1 minute, then it goes dark again; a change while that minute
+runs starts it over. While the OLED is off, a 2-second
+hold still flashes `WiFi ON` or `WiFi OFF`, then the OLED goes dark again.
 
 The blue LED is on while the receiver link is up, and off when nothing is heard from the receiver.
 
@@ -323,7 +329,7 @@ The blue LED is on while the receiver link is up, and off when nothing is heard 
   [Power levels](#power-levels)), especially after a Betaflight import.
 - **OLED shows `RX:--` or `SRXL2:--`:** check that the receiver is bound and the radio is on, the receiver wire goes to
   its Bind/Prog/SRXL2 port (SRXL2) or a satellite's grey data wire, and the [Receiver setting](#receiver-setting).
-- **Can't find the web UI:** press the boot button to show the Wi-Fi screen. If it says `WiFi OFF`, the receiver linked
+- **Can't find the web UI:** press the boot button to show the Wi-Fi screen (twice if the OLED is dark). If it says `WiFi OFF`, the receiver linked
   and Wi-Fi turned itself off: hold the boot button for 2 seconds. If client mode failed, the controller is back on its
   hotspot.
 - **`.local` address doesn't open:** use the IP instead (`http://192.168.1.1` on the hotspot). Some Android browsers
