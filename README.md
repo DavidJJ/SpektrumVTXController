@@ -56,7 +56,9 @@ Satellites were bench-tested with a DSMX and a DSM2 satellite. The decoder was a
 ## First-time setup
 
 1. Wire the controller to the receiver and the VTX and flash it (see [BUILD.md](BUILD.md)).
-2. Power it up. Out of the box it runs its own open hotspot, **SRXL-VTX-CTRL** (Wi-Fi channel 9).
+2. Power it up from **5 V** (preferred) or a stable 3.3 V, never battery voltage (see
+   [Powering the controller](BUILD.md#powering-the-controller)). Out of the box it runs its own open hotspot,
+   **SRXL-VTX-CTRL** (Wi-Fi channel 9).
 3. Connect to that network from a phone or laptop and open `http://srxl-vtx-ctrl.local` (or `http://192.168.1.1`).
 4. Set up your VTX: see [Setting up a VTX](#setting-up-a-vtx).
 5. Optional: give the hotspot a password, or join your own network instead (see [Wi-Fi settings](#wi-fi-settings)).
