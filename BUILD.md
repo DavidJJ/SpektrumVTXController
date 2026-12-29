@@ -40,6 +40,19 @@ firmware hears its own transmissions; that echo is discarded in firmware.
 Connect ESP32 GND, receiver GND, and VTX GND together. The VTX can be powered separately. Some VTXs, like the AKK Race
 Ranger, need battery voltage rather than 5 V before they answer.
 
+### Powering the controller
+
+> **Warning:** the ESP32-C3 board takes **5 V or 3.3 V only**. Anything above 5 V will damage it, so never connect it
+> to battery voltage.
+
+- **5 V (preferred):** feed the board's **5V** pin, or plug in USB. The board's own regulator makes the 3.3 V the chip
+  needs, so a slightly noisy 5 V supply such as a BEC is fine. All testing was done this way.
+- **3.3 V:** feed the board's **3V3** pin. This skips the regulator and goes straight to the ESP32-C3, so use it only
+  if you know you have a clean, stable, regulated 3.3 V supply. Sags or spikes on it can brown out or damage the chip.
+
+On a quad, take 5 V from a BEC or the flight controller's 5 V pad, not from the battery leads. The VTX can still run on
+battery voltage from its own supply, as long as all grounds are common (see above).
+
 ### SRXL2 receiver
 
 Connect GPIO0/GPIO1 to the receiver's **Bind/Prog/SRXL2** port (port 0), which is its SRXL2 bus.
