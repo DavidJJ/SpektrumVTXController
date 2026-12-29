@@ -16,6 +16,7 @@ firmware.
 **Contents**
 
 - [Supported hardware](#supported-hardware)
+- [Example installation](#example-installation)
 - [First-time setup](#first-time-setup)
 - [Opening the web UI](#opening-the-web-ui)
 - [Setting up a VTX](#setting-up-a-vtx)
@@ -52,6 +53,19 @@ Satellites were bench-tested with a DSMX and a DSM2 satellite. The decoder was a
 | SmartAudio (v1, v2 and v2.1) | Supported   |
 | IRC Tramp                    | Supported   |
 | OpenVTX, HDZero              | Planned     |
+
+## Example installation
+
+Here the controller is installed in a foam RC airplane with a JR R921 (DSM2) receiver and an analog VTX. It sits in
+the 3D-printed case from [`case/`](case/), which has openings for 2.54 mm Dupont (servo) connectors, so the receiver
+and VTX leads plug straight in.
+
+| | |
+|---|---|
+| <img src="Documentation/pictures/SRXL-VTX-CTRL%20-%201.png" width="360" alt="JR R921 receiver with the satellite data line spliced to the controller lead through a Dupont joint"> | <img src="Documentation/pictures/SRXL-VTX-CTRL%20-%202.png" width="360" alt="Fuselage hatch with the cased controller behind the camera mount and the VTX antenna"> |
+| **Receiver end.** The controller listens on the satellite's data line, joined with a Dupont connector. | **In the fuselage.** The grey case sits behind the camera mount, next to the VTX and its antenna. |
+| <img src="Documentation/pictures/SRXL-VTX-CTRL%20-%203.png" width="360" alt="OLED status screen showing R 2 5695MHz, P:0 VTX:OK, SAT:OK W:OFF"> | <img src="Documentation/pictures/SRXL-VTX-CTRL%20-%204.png" width="360" alt="OLED Wi-Fi screen showing WiFi OFF, Hold btn 2s"> |
+| **Status screen.** Race band channel 2 (5695 MHz), power 0, VTX answering, satellite receiver linked, Wi-Fi off. | **Wi-Fi screen.** Wi-Fi turned itself off after the receiver linked; hold the button 2 s to turn it back on. |
 
 ## First-time setup
 
