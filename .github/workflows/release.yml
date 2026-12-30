@@ -1,0 +1,135 @@
+# Every merge into stable that changes device code (src, lib, include, data,
+# platformio.ini) becomes a release: the merge commit is tagged
+# YYYY.MM.DD-N (N counts that day's merges, starting at 0), the firmware is
+# built, the images are attached to a GitHub release and the browser
+# installer is published to GitHub Pages.
+#
+# Tagging and building happen in this one run on purpose: a tag pushed with
+# the workflow's own GITHUB_TOKEN does not trigger other workflows.
+#
+# The installer page lives in docs/install/; tools/web-install.py adds the
+# images and the ESP Web Tools manifest to it.
+name: Release
+
+on:
+  push:
+    branches: [stable]
+    # Only changes that end up on the device make a release. Tests, tools,
+    # docs, known-vtxs, the case etc. do not.
+    paths:
+      - "src/**"
+      - "lib/**"
+      - "include/**"
+      - "data/**"
+      - "platformio.ini"   # board, flags and library versions change the build
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to rebuild and republish (e.g. 2026.12.30-0)"
+        required: true
+
+permissions:
+  contents: write   # push the tag, create the release
+  pages: write      # deploy the installer
+  id-token: write   # required by deploy-pages
+
+# One run at a time, so two quick merges cannot both claim the same N.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # all tags, to find today's highest N
+
+      - id: tag
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          TZ: UTC          # the day boundary; change to e.g. Europe/Berlin
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Already tagged (a re-run of this job): reuse it.
+          existing=$(git tag --points-at "$GITHUB_SHA" | grep -E '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$' | head -n1 || true)
+          if [ -n "$existing" ]; then
+            echo "tag=$existing" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          day=$(date +%Y.%m.%d)
+          # Highest existing N for today + 1, or 0 for the first merge.
+          last=$(git tag -l "$day-*" | sed "s/^$day-//" | grep -E '^[0-9]+$' | sort -n | tail -n1)
+          n=$(( ${last:--1} + 1 ))
+          tag="$day-$n"
+
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Unit tests
+        run: pio test -e native
+
+      - name: Build firmware and filesystem
+        run: |
+          pio run -e esp32-c3-devkitm-1
+          pio run -e esp32-c3-devkitm-1 -t buildfs
+
+      - name: Package installer and release images
+        run: python3 tools/web-install.py --version "$TAG" --site site --dist dist
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "$TAG" --generate-notes --verify-tag
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

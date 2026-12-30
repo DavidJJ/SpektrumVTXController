@@ -18,6 +18,7 @@ platformio run --target upload   # Build and flash to device
 platformio run --target clean    # Clean build artifacts
 platformio test -e native        # Run unit tests on the Mac (plain `run` skips this env)
 node --watch tools/mock-server.js  # Serve data/ web UI with a fake API on :8080 (/mock switches scenarios)
+# Release: every merge into stable touching src/lib/include/data/platformio.ini is tagged YYYY.MM.DD-N (UTC) and released by .github/workflows/release.yml
 ```
 
 ## Hardware

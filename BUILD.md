@@ -85,6 +85,21 @@ receiver or flight controller first.
 
 ## Build & flash
 
+### Flash from your browser
+
+No toolchain needed: open the [browser installer](https://chaoticbrain.me/SpektrumVTXController/) in Chrome, Edge or Opera on a desktop computer,
+plug the board in over USB, click **Install** and pick the port (usually *USB JTAG/serial debug unit*). It writes the
+latest release: the firmware and the web UI files. Firefox, Safari and phones can't flash from a page (they lack Web
+Serial). Close any serial monitor first, because the port can only be open in one program.
+
+Installing **erases the saved settings** (they live in the same flash partition as the web UI files), so set the VTX
+protocol and Wi-Fi again afterwards. Export a config first if you want to keep it (see the README).
+
+Each [release](https://github.com/chaoticbrain/SpektrumVTXController/releases) also has a `-full.bin` image for
+`esptool.py --chip esp32c3 write_flash 0x0 <file>`.
+
+To build it yourself instead, read on.
+
 ### Prerequisites
 
 - [PlatformIO CLI](https://docs.platformio.org/en/latest/core/installation/index.html) — `pip install platformio`
