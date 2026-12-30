@@ -3,7 +3,7 @@
 
 Run after `pio run` and `pio run -t buildfs`:
 
-    python3 tools/web-install.py --version v1.2.0 --site site --dist dist
+    python3 tools/web-install.py --version 2026.12.30-0 --site site --dist dist
 
 It writes:
   site/        the GitHub Pages site: docs/install/ plus the two images (factory =
@@ -57,7 +57,7 @@ def merge(parts: list[tuple[int, Path]], out: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", required=True, help="release tag, e.g. v1.2.0")
+    ap.add_argument("--version", required=True, help="release tag, e.g. 2026.12.30-0")
     ap.add_argument("--site", type=Path, default=Path("site"))
     ap.add_argument("--dist", type=Path, default=Path("dist"))
     args = ap.parse_args()
