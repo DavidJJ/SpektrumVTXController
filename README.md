@@ -69,7 +69,9 @@ and VTX leads plug straight in.
 
 ## First-time setup
 
-1. Wire the controller to the receiver and the VTX and flash it (see [BUILD.md](BUILD.md)).
+1. Wire the controller to the receiver and the VTX (see [BUILD.md](BUILD.md)) and flash it. The easiest way is the
+   [browser installer](https://chaoticbrain.me/SpektrumVTXController/): plug the board in over USB and click **Install** (Chrome, Edge or Opera on a
+   desktop computer).
 2. Power it up from **5 V** (preferred) or a stable 3.3 V, never battery voltage (see
    [Powering the controller](BUILD.md#powering-the-controller)). Out of the box it runs its own open hotspot,
    **SRXL-VTX-CTRL** (Wi-Fi channel 9).

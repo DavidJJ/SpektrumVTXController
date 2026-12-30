@@ -18,6 +18,7 @@ platformio run --target upload   # Build and flash to device
 platformio run --target clean    # Clean build artifacts
 platformio test -e native        # Run unit tests on the Mac (plain `run` skips this env)
 node --watch tools/mock-server.js  # Serve data/ web UI with a fake API on :8080 (/mock switches scenarios)
+git tag vX.Y.Z && git push origin vX.Y.Z  # Release: CI builds, attaches images, publishes the browser installer
 ```
 
 ## Hardware

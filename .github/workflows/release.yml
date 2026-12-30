@@ -1,0 +1,86 @@
+# Push a tag like v1.2.0 to build the firmware, attach the images to a GitHub
+# release and publish the browser installer to GitHub Pages.
+#
+#   git tag v1.2.0 && git push origin v1.2.0
+#
+# The installer page lives in docs/install/; tools/web-install.py adds the
+# images and the ESP Web Tools manifest to it.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to rebuild and republish (e.g. v1.2.0)"
+        required: true
+
+permissions:
+  contents: write   # create the release
+  pages: write      # deploy the installer
+  id-token: write   # required by deploy-pages
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Unit tests
+        run: pio test -e native
+
+      - name: Build firmware and filesystem
+        run: |
+          pio run -e esp32-c3-devkitm-1
+          pio run -e esp32-c3-devkitm-1 -t buildfs
+
+      - name: Package installer and release images
+        run: python3 tools/web-install.py --version "$TAG" --site site --dist dist
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "$TAG" --generate-notes --verify-tag
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

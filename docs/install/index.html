@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpektrumVTXController Installer</title>
+  <meta name="description" content="Flash the SpektrumVTXController firmware to an ESP32-C3 from your browser.">
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1b1f24;
+      --muted: #5b6470;
+      --border: #d9dde3;
+      --accent: #0a66c2;
+      --warn-bg: #fff6e0;
+      --warn-border: #e8c46a;
+      color-scheme: light dark;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111418;
+        --card: #1a1f25;
+        --text: #e6e9ed;
+        --muted: #9aa4af;
+        --border: #2c333b;
+        --accent: #5aa9f5;
+        --warn-bg: #2e2612;
+        --warn-border: #7a6323;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
+    h1 { font-size: 1.6rem; margin: 0 0 4px; }
+    .version { color: var(--muted); margin: 0 0 24px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    ol { padding-left: 1.3em; margin: 0; }
+    li + li { margin-top: 8px; }
+    .install { text-align: center; padding: 28px 20px; }
+    esp-web-install-button button[slot="activate"] {
+      font: inherit;
+      font-weight: 600;
+      color: #fff;
+      background: var(--accent);
+      border: 0;
+      border-radius: 8px;
+      padding: 12px 28px;
+      cursor: pointer;
+    }
+    .warn {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin: 0 0 20px;
+    }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    a { color: var(--accent); }
+    code { font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>SpektrumVTXController</h1>
+    <p class="version" id="version">Browser installer for the ESP32-C3 board</p>
+
+    <p class="warn">
+      <strong>Installing erases the controller's settings.</strong>
+      Afterwards, set the VTX protocol and Wi-Fi again in the web UI.
+    </p>
+
+    <div class="card">
+      <ol>
+        <li>Plug the ESP32-C3 board into this computer with a USB data cable.</li>
+        <li>Close any serial monitor that has the port open.</li>
+        <li>Click <strong>Install</strong> and choose the port, usually named
+          <em>USB JTAG/serial debug unit</em>.</li>
+        <li>When it finishes, unplug the board and plug it back in.</li>
+      </ol>
+    </div>
+
+    <div class="card install">
+      <esp-web-install-button manifest="manifest.json">
+        <button slot="activate">Install</button>
+        <span slot="unsupported">
+          Your browser can't flash devices. Use Chrome, Edge or Opera on a desktop computer.
+        </span>
+        <span slot="not-allowed">
+          The installer needs a secure (https) page.
+        </span>
+      </esp-web-install-button>
+    </div>
+
+    <p class="muted">
+      If the port doesn't appear, hold the board's BOOT button while plugging it in, then try again.
+      Prefer the command line? The full image is attached to each
+      <a href="https://github.com/chaoticbrain/SpektrumVTXController/releases">release</a>;
+      flash it with <code>esptool.py --chip esp32c3 write_flash 0x0 &lt;file&gt;-full.bin</code>.
+      Source and documentation:
+      <a href="https://github.com/chaoticbrain/SpektrumVTXController">GitHub</a>.
+    </p>
+  </main>
+  <script>
+    fetch("manifest.json")
+      .then(r => r.ok ? r.json() : null)
+      .then(m => {
+        if (m && m.version) {
+          document.getElementById("version").textContent = "Firmware " + m.version + " for the ESP32-C3 board";
+        }
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>
