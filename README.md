@@ -60,6 +60,8 @@ Here the controller is installed in a foam RC airplane with a JR R921 (DSM2) rec
 the 3D-printed case from [`case/`](case/), which has openings for 2.54 mm Dupont (servo) connectors, so the receiver
 and VTX leads plug straight in.
 
+The case is labelled next to each opening: **R** receiver, **V** video transmitter, **-** ground, **+** 5 V.
+
 | | |
 |---|---|
 | <img src="Documentation/pictures/SRXL-VTX-CTRL%20-%201.png" width="360" alt="JR R921 receiver with the satellite data line spliced to the controller lead through a Dupont joint"> | <img src="Documentation/pictures/SRXL-VTX-CTRL%20-%202.png" width="360" alt="Fuselage hatch with the cased controller behind the camera mount and the VTX antenna"> |
