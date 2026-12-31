@@ -37,6 +37,18 @@ GPIO20 (RX) ──┘
 Both buses are single-wire half-duplex. Each UART's TX and RX pins are tied together and to the signal wire, so the
 firmware hears its own transmissions; that echo is discarded in firmware.
 
+### Example build
+
+The board below has three 2-pin right-angle headers on the pin row next to the USB-C connector. The **0/1** pins are
+bridged with solder for the receiver wire, **TX/RX** are bridged for the VTX wire, and **5V/G** carry power. **3V3**
+and **2** are left empty. The pins are bent flat along the back so the board fits in the printed case (`case/`).
+
+| Back: headers bent flat | Front: bridged pairs | In the case |
+|---|---|---|
+| <img src="Documentation/pictures/SRXL-VTX-CTRL%20-%205.png" width="240" alt="Back of the ESP32-C3 board with three pairs of right-angle header pins bent flat along the edge"> | <img src="Documentation/pictures/SRXL-VTX-CTRL%20-%206.png" width="240" alt="Front of the board in the case base, with solder bridges across pins 0/1 and TX/RX, and header pins on 5V and G"> | <img src="Documentation/pictures/SRXL-VTX-CTRL%20-%207.png" width="240" alt="Closed white printed case with the OLED visible through a window in the lid"> |
+
+### Grounds and VTX power
+
 Connect ESP32 GND, receiver GND, and VTX GND together. The VTX can be powered separately. Some VTXs, like the AKK Race
 Ranger, need battery voltage rather than 5 V before they answer.
 
